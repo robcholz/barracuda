@@ -35,9 +35,7 @@ text = "Attachment sent."
 [[steps]]
 send = "Send me a file."
 reply_contains = ["Attachment sent."]
-tool_contains = [
-  '{"path": "/workspace/cache/e2e/hello.txt", "caption": "Here it is."}',
-  '{"message_id":',
-  '{"error":"not_found"}',
-]
+# The outcomes reach the model as background updates or as the wait's
+# result, whichever comes first; the responses above check them.
+tool_contains = ['{"path": "/workspace/cache/e2e/hello.txt", "caption": "Here it is."}']
 tool_errors_allowed = true
