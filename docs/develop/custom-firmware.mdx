@@ -7,8 +7,10 @@ A custom firmware contains only what a product needs. You shape it from three
 pieces you already have: a Board, a profile, and the Plugin set.
 
 <Note>
-  A `fully-customize` skill that does all of this from one request is planned.
-  Until it ships, give your coding agent the steps below.
+  Ask your coding agent to use the
+  [`fully-customize`](https://github.com/robcholz/barracuda/blob/master/.agents/skills/fully-customize/SKILL.md)
+  skill with your chip, flash size, and job. It follows the steps below and
+  checks that the result fits.
 </Note>
 
 <Steps>
@@ -29,8 +31,10 @@ pieces you already have: a Board, a profile, and the Plugin set.
     Write the missing ones with [create-plugin](/develop/write-a-plugin).
   </Step>
   <Step title="Check the budget">
-    Build with `cargo build` and measure. The [bench](/tools/bench) page shows
-    how to measure binary size, heap, and stack.
+    Build with `cargo build --release`, then run `cargo image firmware`, which
+    fails when the firmware does not fit the Board's app slot, and
+    `cargo image build` for the resource image. The [bench](/tools/bench) page
+    shows how to measure binary size, heap, and stack.
   </Step>
 </Steps>
 

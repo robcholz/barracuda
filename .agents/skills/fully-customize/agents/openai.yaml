@@ -1,0 +1,6 @@
+interface:
+  display_name: "Barracuda Fully Customize"
+  short_description: "Shape a product firmware to one chip, budget, and job"
+  default_prompt: "Use $fully-customize to build a Barracuda firmware for my chip and job: pick or create the Platform and Board, choose the narrowest profile, trim or add Plugins, and prove it fits."
+policy:
+  allow_implicit_invocation: true
