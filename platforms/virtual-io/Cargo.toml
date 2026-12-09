@@ -6,6 +6,7 @@ description = "Host-only virtual GPIO and I2C hardware shared by the Linux and m
 
 [dependencies]
 barracuda-board-hal.workspace = true
+barracuda-host-heap.workspace = true
 critical-section = { version = "1", features = ["std"] }
 embassy-time = { workspace = true, features = ["std", "generic-queue-64"] }
 embedded-hal.workspace = true

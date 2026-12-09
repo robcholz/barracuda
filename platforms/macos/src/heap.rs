@@ -1,24 +1,14 @@
-//! Host accounting for the ordinary heap, kept apart from bulk memory.
-//!
-//! Device Platforms split the ordinary heap (internal RAM) from the bulk-memory
-//! domain (for example PSRAM). This host Platform mirrors that split so runs
-//! approximate what a device must hold in internal RAM: the global allocator
-//! counts ordinary allocations and can enforce a budget, while
-//! `BulkVec`/`BulkBox` use the system allocator directly and are not counted.
-//! The count also includes host-only allocations (the I/O reactor, logger,
-//! and TUN driver), so it is an upper bound on the device figure.
+//! The ordinary-heap global allocator and its high-water reports.
 //!
 //! Set `BARRACUDA_HEAP_LIMIT_BYTES` to run with a device-sized ordinary heap;
 //! an allocation beyond the budget aborts the process like a device OOM.
 
-use std::alloc::System;
-
 use barracuda_bulk_memory::platform::Backend;
-use cap::Cap;
+use barracuda_host_heap::HostHeap;
 use embassy_time::{Duration, Timer};
 
 #[global_allocator]
-static HEAP: Cap<System> = Cap::new(System, usize::MAX);
+static HEAP: HostHeap = HostHeap::new();
 static BULK_ALLOCATOR: allocator_api2::alloc::System = allocator_api2::alloc::System;
 static BULK_BACKEND: Backend = Backend::new(&BULK_ALLOCATOR);
 
@@ -48,7 +38,7 @@ pub(crate) fn install() {
 pub(crate) async fn report_high_water() {
     let mut reported = 0;
     loop {
-        let peak = HEAP.max_allocated();
+        let peak = HEAP.peak();
         if peak >= reported + REPORT_STEP_BYTES {
             log::info!(
                 "ordinary heap high-water: {peak} bytes (current {})",
