@@ -52,22 +52,24 @@ impl ChannelMode {
     }
 }
 
-/// Reads the stored mode; a channel without a readable one gets the default,
-/// [`ChannelMode::SendReceive`].
+/// Reads the stored mode. A channel without a readable one gets the default,
+/// [`ChannelMode::SendReceive`], which is stored.
 ///
 /// # Errors
 ///
-/// Returns [`StorageError`] when reading the mode fails.
+/// Returns [`StorageError`] when reading or writing the mode fails.
 pub async fn load_mode<Storage: PluginStorage>(
     storage: &Storage,
 ) -> Result<ChannelMode, StorageError> {
-    let Some(bytes) = storage.get_bytes(MODE_STORAGE_KEY).await? else {
-        return Ok(ChannelMode::default());
-    };
-    Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_error| {
-        log::warn!("ignoring an unreadable stored channel mode");
-        ChannelMode::default()
-    }))
+    if let Some(bytes) = storage.get_bytes(MODE_STORAGE_KEY).await? {
+        match serde_json::from_slice(&bytes) {
+            Ok(mode) => return Ok(mode),
+            Err(_error) => log::warn!("replacing an unreadable stored channel mode"),
+        }
+    }
+    let mode = ChannelMode::default();
+    store_mode(storage, mode).await?;
+    Ok(mode)
 }
 
 /// Stores `mode`.

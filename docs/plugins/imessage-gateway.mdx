@@ -280,7 +280,8 @@ impl IMessageGateway {
 ```
 
 The mode is stored under its own key, `mode`, as a JSON string. When no
-readable mode is stored, `load_mode` returns the default, `send_receive`.
+readable mode is stored, `load_mode` stores and returns the default,
+`send_receive`.
 
 **Receive-loop scaffold.**
 

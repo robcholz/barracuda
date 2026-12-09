@@ -200,12 +200,12 @@ impl IMessageGateway {
         self.http.clone()
     }
 
-    /// Reads a channel's stored mode from its `storage`, or the default
-    /// for a channel without one.
+    /// Reads a channel's stored mode from its `storage`, storing the
+    /// default for a channel without one.
     ///
     /// # Errors
     ///
-    /// Returns [`StorageError`] when reading the mode fails.
+    /// Returns [`StorageError`] when reading or writing the mode fails.
     pub async fn load_mode<Storage: PluginStorage>(
         &self,
         storage: &Storage,
