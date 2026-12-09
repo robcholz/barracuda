@@ -591,13 +591,18 @@ jobs:
           "$RUNNER_TEMP/espup" install --targets "$targets" --esp-riscv-gcc \
             --toolchain-version "$ESP_RUST_VERSION" --stable-version 1.98.1
 
+      # bindgen (littlefs2-sys) needs a host libclang with its resource
+      # headers; newer runner images ship none under /usr/lib/llvm-*.
       - name: Install C cross-toolchain
         if: matrix.c_toolchain == 'arm'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends \
             gcc-arm-none-eabi \
-            libnewlib-arm-none-eabi
+            libnewlib-arm-none-eabi \
+            libclang-dev
+          libclang="$(ls -1 /usr/lib/llvm-*/lib/libclang.so* | sort -V | tail -n 1)"
+          echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
 
       - name: Install Bun for Plugin build hooks
         uses: oven-sh/setup-bun@v2
