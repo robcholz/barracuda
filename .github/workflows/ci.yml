@@ -415,10 +415,14 @@ jobs:
       # The selection also forces espup's LIBCLANG_PATH, which the Xtensa
       # bindgen builds need, but Espressif's libclang cannot parse the host's
       # headers (mbedtls-rs-sys, littlefs2-sys), so host builds use the
-      # runner's own libclang.
+      # runner's own libclang, installed when the runner image lacks one.
       - name: Test Platform on host (esp toolchain)
         if: matrix.toolchain == 'esp'
         run: |
+          if ! ls /usr/lib/llvm-*/lib/libclang.so* >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends libclang-dev
+          fi
           libclang="$(ls -1 /usr/lib/llvm-*/lib/libclang.so* 2>/dev/null | sort -V | tail -n 1)"
           if [[ -z "$libclang" ]]; then
             echo "::error::no host libclang under /usr/lib/llvm-*/lib"
