@@ -11,7 +11,7 @@ tool_calls = [{ name = "tool_load", arguments = { group_id = "workflow" } }]
 tool_calls = [{ name = "workflow_actions", arguments = {} }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-flow", match = { event = "scheduler.triggered" }, steps = [{ call = "vm.run", arguments = { source = "print('scheduled')" } }] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-flow\",\"match\":{\"event\":\"scheduler.triggered\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"print('scheduled')\"}}]}" } }]
 
 [[model.responses]]
 tool_calls = [{ name = "workflow_switch", arguments = { id = "e2e-flow", enabled = false } }]

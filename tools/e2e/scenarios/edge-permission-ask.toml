@@ -13,7 +13,7 @@ tool_calls = [{ name = "tool_load", arguments = { group_id = "workflow" } }]
 tool_calls = [{ name = "tool_load", arguments = { group_id = "file" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "perm-ask", match = { event = "gateway.message.received" }, steps = [{ call = "session.set_permission_level", arguments = { session = "session-1", level = "ask" } }] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"perm-ask\",\"match\":{\"event\":\"gateway.message.received\"},\"steps\":[{\"call\":\"session.set_permission_level\",\"arguments\":{\"session\":\"session-1\",\"level\":\"ask\"}}]}" } }]
 
 [[model.responses]]
 text = "Ask switch installed."

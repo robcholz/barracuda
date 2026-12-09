@@ -18,7 +18,7 @@ use barracuda_plugin::api::PluginContext;
 use barracuda_plugin::manager::{Plugin, PluginError, PluginRegisterContext, PluginResult};
 use barracuda_workflow_plugin::{
     WorkflowActionDescriptor, WorkflowActionRegistry, WorkflowControlRejection, WorkflowId,
-    WorkflowService, WorkflowServiceError, WorkflowValue,
+    WorkflowService, WorkflowServiceError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -153,19 +153,22 @@ impl ToolSpec for LoadTool {
 }
 
 impl ToolHandler for LoadTool {
-    type Args = WorkflowValue;
+    type Args = LoadRequest;
 
-    fn invoke<'a>(&'a self, _context: ToolContext, definition: Self::Args) -> ToolFuture<'a> {
+    fn invoke<'a>(&'a self, _context: ToolContext, request: Self::Args) -> ToolFuture<'a> {
         Box::pin(async move {
-            let definition = serde_json::to_string(&definition).map_err(|_error| {
-                ToolError::InvokeRejected(String::from("failed to encode Workflow definition"))
-            })?;
-            match self.service.load(&definition).await {
+            match self.service.load(&request.workflow).await {
                 Ok(()) => encode(&EmptyResponse {}, true),
                 Err(error) => encode(&ErrorResponse::from(error), false),
             }
         })
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoadRequest {
+    workflow: String,
 }
 
 struct UnloadTool {

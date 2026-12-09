@@ -25,4 +25,4 @@ description: "让 Agent 用原生工具发现、加载、卸载和切换 Workflo
 `workflow_load`、`workflow_unload` 和 `workflow_switch` 工具添加到
 `AgentToolRegistry`。`workflow_list` 列出已加载的 Workflow 和已关闭的 Workflow；`workflow_switch` 打开或关闭某个 Workflow，而不卸载它。
 
-`workflow_actions` 暴露当前注册的每个 Workflow Action 的地址和静态请求/响应 schema。Agent 在调用 `workflow_load` 之前，用这份目录构造有效的 Workflow DSL 文档。
+`workflow_actions` 暴露当前注册的每个 Workflow Action 的地址和静态请求/响应 schema。Agent 在调用 `workflow_load` 之前，用这份目录构造有效的 Workflow DSL 文档。`workflow_load` 以 JSON 文档字符串的形式接收一个 Workflow，即 `{"workflow": "<document>"}`，并拒绝数组、目录或多个文档。`workflow_unload` 接收一个 Workflow ID，即 `{"id": "<id>"}`。
