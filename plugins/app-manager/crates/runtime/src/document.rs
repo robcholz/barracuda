@@ -5,7 +5,7 @@ use crate::scroll::Scroller;
 use crate::value::{Value, ValueError};
 use crate::view::View;
 use alloc::{string::String, vec::Vec};
-use microts::pocketjs_core::Ui as CoreUi;
+use microts::pocketjs_core::{Ui as CoreUi, text::SharedBytes};
 use microts::{Input, NodeId, Ui};
 
 /// The byte of a baked font atlas that names its slot.
@@ -15,12 +15,26 @@ const FONT_SLOT_BYTE: usize = 12;
 const DEFAULT_FONT_SLOT: u8 = 2;
 
 /// Compiled resources a view needs besides its program.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct DocumentAssets<'a> {
     /// The compiled stylesheet (`styles.bin`).
     pub styles: &'a [u8],
     /// Baked font atlases (`font-<slot>.bin`).
     pub fonts: &'a [&'a [u8]],
+    /// Shared atlases for the slots `fonts` fills none of, drawn from in
+    /// place rather than copied into the document.
+    pub system_fonts: &'a [SharedBytes],
+}
+
+impl core::fmt::Debug for DocumentAssets<'_> {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("DocumentAssets")
+            .field("styles", &self.styles.len())
+            .field("fonts", &self.fonts.len())
+            .field("system_fonts", &self.system_fonts.len())
+            .finish()
+    }
 }
 
 /// Why a document could not be created.
@@ -28,7 +42,8 @@ pub struct DocumentAssets<'a> {
 pub enum DocumentError {
     /// The stylesheet was rejected by the UI core.
     Styles,
-    /// The font atlas at this index was rejected by the UI core.
+    /// The font atlas at this index of `fonts`, then `system_fonts`, was
+    /// rejected by the UI core.
     Font(usize),
     /// The viewport has no area.
     Viewport,
@@ -84,21 +99,48 @@ impl Document {
                 return Err(DocumentError::Font(index));
             }
         }
+        let slot = |font: &[u8]| font.get(FONT_SLOT_BYTE).copied();
+        let shared = |font: &SharedBytes| slot(AsRef::<[u8]>::as_ref(&**font));
+        let own: Vec<Option<u8>> = assets.fonts.iter().map(|font| slot(font)).collect();
+        let system: Vec<(usize, &SharedBytes)> = assets
+            .system_fonts
+            .iter()
+            .enumerate()
+            .filter(|(_index, font)| !own.contains(&shared(font)))
+            .collect();
+        for &(index, font) in &system {
+            if !ui
+                .core_mut()
+                .load_shared_font_atlas(SharedBytes::clone(font), None)
+            {
+                return Err(DocumentError::Font(assets.fonts.len() + index));
+            }
+        }
         // Text without a size or weight class carries no font slot, so the UI
         // core draws it with slot 0, while the PocketJS compiler means its
         // 16 px regular default and bakes that as slot 2. Serve slot 0 from the
-        // default atlas when the view ships no atlas of its own for it.
-        let slot = |font: &&[u8]| font.get(FONT_SLOT_BYTE).copied();
-        if !assets.fonts.iter().any(|font| slot(font) == Some(0))
-            && let Some(index) = assets
-                .fonts
+        // default atlas when no atlas is given for it.
+        let has_slot = |wanted: u8| {
+            own.contains(&Some(wanted))
+                || system
+                    .iter()
+                    .any(|(_index, font)| shared(font) == Some(wanted))
+        };
+        if !has_slot(0) {
+            if let Some(index) = own.iter().position(|&own| own == Some(DEFAULT_FONT_SLOT)) {
+                let mut unstyled = assets.fonts[index].to_vec();
+                unstyled[FONT_SLOT_BYTE] = 0;
+                if !ui.core_mut().load_font_atlas(&unstyled) {
+                    return Err(DocumentError::Font(index));
+                }
+            } else if let Some(&(index, font)) = system
                 .iter()
-                .position(|font| slot(font) == Some(DEFAULT_FONT_SLOT))
-        {
-            let mut unstyled = assets.fonts[index].to_vec();
-            unstyled[FONT_SLOT_BYTE] = 0;
-            if !ui.core_mut().load_font_atlas(&unstyled) {
-                return Err(DocumentError::Font(index));
+                .find(|(_index, font)| shared(font) == Some(DEFAULT_FONT_SLOT))
+                && !ui
+                    .core_mut()
+                    .load_shared_font_atlas(SharedBytes::clone(font), Some(0))
+            {
+                return Err(DocumentError::Font(assets.fonts.len() + index));
             }
         }
         let slots = program

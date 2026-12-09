@@ -238,6 +238,12 @@ impl<T: Pod> Default for BulkVec<T> {
     }
 }
 
+impl<T: Pod> AsRef<[T]> for BulkVec<T> {
+    fn as_ref(&self) -> &[T] {
+        self.inner.as_slice()
+    }
+}
+
 impl<T: Pod> Deref for BulkVec<T> {
     type Target = [T];
 

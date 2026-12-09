@@ -165,7 +165,9 @@ impl Atlas {
             for g in 0..base as usize {
                 for y in 0..h {
                     let from = g * old_w * old_h + y * old_w;
-                    self.bitmap.copy_within(from..from + w, g * w * h + y * w);
+                    self.bitmap
+                        .to_mut()
+                        .copy_within(from..from + w, g * w * h + y * w);
                 }
             }
             self.cell_w = base_cell_w;
@@ -175,8 +177,9 @@ impl Atlas {
             self.glyph_count = base;
             self.cmap.retain(|e| e.gid < base);
             self.cmap.shrink_to_fit();
-            self.bitmap.truncate(base as usize * w * h);
-            self.bitmap.shrink_to_fit();
+            let bitmap = self.bitmap.to_mut();
+            bitmap.truncate(base as usize * w * h);
+            bitmap.shrink_to_fit();
             return true;
         }
         let (w, h) = (b[9] as usize, b[10] as usize);
@@ -211,7 +214,7 @@ impl Atlas {
                 );
             }
         }
-        self.bitmap = pixels;
+        self.bitmap = pixels.into();
         self.cell_w = cw as u32;
         self.cell_h = ch as u32;
         self.glyph_count = base + capacity as u16;
@@ -311,7 +314,8 @@ impl Atlas {
             entry.seen.set(s.epoch.get());
             let gid = s.base + index as u16;
             let dest_cell = (self.cell_w * self.cell_h) as usize;
-            let dest = &mut self.bitmap[gid as usize * dest_cell..(gid as usize + 1) * dest_cell];
+            let dest =
+                &mut self.bitmap.to_mut()[gid as usize * dest_cell..(gid as usize + 1) * dest_cell];
             dest.fill(0);
             entry.ink_width = 0;
             for p in 0..cell {

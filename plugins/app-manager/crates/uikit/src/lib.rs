@@ -32,6 +32,7 @@ use embassy_time::{Duration, Instant, Timer};
 use gesture::{Recognizer, Touched};
 use screen::{Pointer, Screen};
 
+pub use barracuda_ui_runtime::SharedBytes;
 pub use datum::{ViewType, ViewValue};
 pub use gesture::{Direction, Edge, Gesture};
 pub use mailbox::MAX_EVENTS;
@@ -100,7 +101,7 @@ impl<Panel: Display, Input: Touch> Ui<Panel, Input> {
     /// ships them, then applies owners' writes, presses the shown view where
     /// it is tapped, hands gestures to the system UI, and draws what changed,
     /// forever. Whoever stops it calls [`UiService::close_all`].
-    pub async fn run(self, fonts: alloc::vec::Vec<alloc::vec::Vec<u8>>) {
+    pub async fn run(self, fonts: alloc::vec::Vec<SharedBytes>) {
         let mut runtime = self;
         let service = Rc::clone(&runtime.service);
         if fonts.is_empty() {

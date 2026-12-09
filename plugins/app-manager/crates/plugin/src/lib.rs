@@ -57,7 +57,7 @@ pub use barracuda_appkit::{
     AppManager, AppState, BUILTIN_APP, BuiltinApp, BuiltinBackend, BuiltinError, BuiltinPackage,
     Device, InvalidApp, RunningApp, VmRunOutcome,
 };
-pub use barracuda_uikit::icons;
+pub use barracuda_uikit::{SharedBytes, icons};
 pub use fonts::{FontAtlases, SystemFonts};
 pub use network::{HotspotFuture, NetworkSource, NetworkState, SystemNetwork};
 pub use notices::{

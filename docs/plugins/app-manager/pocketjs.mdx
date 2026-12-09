@@ -32,8 +32,9 @@ its reasons in `pocketjs-core/patches/`, applied in name order:
 | --- | --- |
 | `0001-soft-wrap.patch` | **Soft wrap.** Upstream breaks text only at `\n`. `Ui::set_soft_wrap` makes the layout wrap text to the width its box is given, in the same solve, and makes paint draw those rows. It is off by default; the UI runtime turns it on for every view. |
 | `0002-scroll.patch` | **Scroll containers.** Upstream scrolls in JS. `Overflow::Scroll` clips like `overflow-hidden` and moves its content by an offset the host drives (`Ui::set_scroll`), in paint and hit testing alike, within the bounds its last layout found (`Ui::scroll_bounds`); `Ui::set_scroll_bar` shows its indicator. The UI runtime drives it from touch. |
+| `0003-shared-font-atlases.patch` | **Shared font atlases.** Upstream copies every atlas's bitmap into the core that loads it. `Ui::load_shared_font_atlas` draws from a reference-counted blob in place, so the system fonts, kept in bulk memory, are held once however many views are open. The bitmap is copied only when streaming rewrites it. |
 
-Neither changes anything for a view that does not use it. The compiler's half
+None changes anything for a view that does not use it. The compiler's half
 of the scroll change, the `overflow-y-auto` and `overflow-y-scroll` classes,
 is `plugins/app-manager/resources/pocketjs/overflow-scroll.patch`.
 

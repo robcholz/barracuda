@@ -13,8 +13,11 @@
 //! rows that fit the width its box is given, by the greedy rules of
 //! `Fonts::wrap_text`, and paint draws the rows layout chose (`soft_wrap`).
 
-use alloc::vec::Vec;
-use core::cell::Cell;
+use alloc::{rc::Rc, vec::Vec};
+use core::{
+    cell::Cell,
+    ops::{Deref, Range},
+};
 
 use crate::spec;
 
@@ -46,6 +49,54 @@ pub struct CmapEntry {
     pub xoff: u8,
 }
 
+/// Font-atlas bytes that every UI core drawing with them shares.
+pub type SharedBytes = Rc<dyn AsRef<[u8]>>;
+
+/// An atlas's coverage cells: its own copy, or a range of a shared blob that
+/// is copied only when streaming rewrites the cells.
+#[derive(Default)]
+pub struct Bitmap {
+    owned: Vec<u8>,
+    shared: Option<(SharedBytes, Range<usize>)>,
+}
+
+impl Bitmap {
+    fn shared(bytes: SharedBytes, range: Range<usize>) -> Self {
+        Self {
+            owned: Vec::new(),
+            shared: Some((bytes, range)),
+        }
+    }
+
+    /// The cells to rewrite, copied out of a shared blob first.
+    pub fn to_mut(&mut self) -> &mut Vec<u8> {
+        if let Some((bytes, range)) = self.shared.take() {
+            self.owned = AsRef::<[u8]>::as_ref(&*bytes)[range].to_vec();
+        }
+        &mut self.owned
+    }
+}
+
+impl From<Vec<u8>> for Bitmap {
+    fn from(owned: Vec<u8>) -> Self {
+        Self {
+            owned,
+            shared: None,
+        }
+    }
+}
+
+impl Deref for Bitmap {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match &self.shared {
+            Some((bytes, range)) => &AsRef::<[u8]>::as_ref(&**bytes)[range.clone()],
+            None => &self.owned,
+        }
+    }
+}
+
 /// One parsed font atlas (a (family-weight, px) bake bound to a slot).
 pub struct Atlas {
     /// Logical cell dimensions. Coverage dimensions are these times
@@ -66,13 +117,27 @@ pub struct Atlas {
     pub(crate) stream: Option<crate::font_stream::Stream>,
     /// Coverage cells: glyphCount x (cellH*density) x (cellW*density)
     /// alpha bytes, left-to-right.
-    pub bitmap: Vec<u8>,
+    pub bitmap: Bitmap,
 }
 
 impl Atlas {
     /// Parse a font-atlas blob (copies the bytes it keeps). `None` on bad
     /// magic/version/slot or truncation.
     pub fn parse(bytes: &[u8]) -> Option<Atlas> {
+        let (mut atlas, range) = Self::parse_layout(bytes)?;
+        atlas.bitmap = bytes[range].to_vec().into();
+        Some(atlas)
+    }
+
+    /// Parse a shared font-atlas blob, drawing from its bytes in place.
+    pub fn parse_shared(bytes: SharedBytes) -> Option<Atlas> {
+        let (mut atlas, range) = Self::parse_layout(AsRef::<[u8]>::as_ref(&*bytes))?;
+        atlas.bitmap = Bitmap::shared(bytes, range);
+        Some(atlas)
+    }
+
+    /// The atlas without its cells, and where the cells are in `bytes`.
+    fn parse_layout(bytes: &[u8]) -> Option<(Atlas, Range<usize>)> {
         use spec::font_atlas as fa;
         if rd_u32(bytes, 0)? != fa::MAGIC {
             return None;
@@ -128,9 +193,7 @@ impl Atlas {
                 xoff: *bytes.get(o + 7)?,
             });
         }
-        let mut bitmap = Vec::with_capacity(bitmap_len);
-        bitmap.extend_from_slice(&bytes[bitmap_off..bitmap_end]);
-        Some(Atlas {
+        let atlas = Atlas {
             cell_w,
             cell_h,
             baseline,
@@ -142,8 +205,9 @@ impl Atlas {
             cmap,
             stream: None,
             texture_cell_w: cell_w,
-            bitmap,
-        })
+            bitmap: Bitmap::default(),
+        };
+        Some((atlas, bitmap_off..bitmap_end))
     }
 
     /// GPU cells omit transparent right-hand archive padding. Source coverage
@@ -299,14 +363,26 @@ impl Fonts {
 
     /// Parse + register an atlas at the slot in its header.
     pub fn load(&mut self, bytes: &[u8]) -> bool {
-        match Atlas::parse(bytes) {
-            Some(a) => {
-                let slot = a.slot as usize;
-                self.slots[slot] = Some(a);
-                true
+        Atlas::parse(bytes).map(|a| self.register(a)).is_some()
+    }
+
+    /// Register a shared atlas at `slot`, or at the slot in its header; the
+    /// registered slot, `None` on a bad blob or slot.
+    pub fn load_shared(&mut self, bytes: SharedBytes, slot: Option<u8>) -> Option<u8> {
+        let mut atlas = Atlas::parse_shared(bytes)?;
+        if let Some(slot) = slot {
+            if slot as usize >= spec::MAX_FONT_SLOTS {
+                return None;
             }
-            None => false,
+            atlas.slot = slot;
         }
+        Some(self.register(atlas))
+    }
+
+    fn register(&mut self, atlas: Atlas) -> u8 {
+        let slot = atlas.slot;
+        self.slots[slot as usize] = Some(atlas);
+        slot
     }
 
     #[inline]

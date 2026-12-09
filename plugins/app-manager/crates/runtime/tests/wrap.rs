@@ -34,6 +34,7 @@ fn shown(width: f32, message: &str, label: &str, value: &str) -> Document {
         DocumentAssets {
             styles: STYLES,
             fonts: &fonts,
+            system_fonts: &[],
         },
         width,
         200.0,

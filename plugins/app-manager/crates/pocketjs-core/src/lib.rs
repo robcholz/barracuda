@@ -1414,12 +1414,29 @@ impl Ui {
     pub fn load_font_atlas(&mut self, bytes: &[u8]) -> bool {
         let ok = self.fonts.load(bytes);
         if ok {
-            let slot = bytes[12] as usize;
-            self.font_revisions[slot] = self.font_revisions[slot].wrapping_add(1);
-            self.mark_layout_dirty();
-            self.bump_raster_revision();
+            self.font_changed(bytes[12]);
         }
         ok
+    }
+
+    /// Register a shared font atlas at `slot`, or at the slot in its header,
+    /// drawing from its bytes without copying them. Returns false on a bad
+    /// blob or slot.
+    pub fn load_shared_font_atlas(&mut self, bytes: text::SharedBytes, slot: Option<u8>) -> bool {
+        match self.fonts.load_shared(bytes, slot) {
+            Some(slot) => {
+                self.font_changed(slot);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn font_changed(&mut self, slot: u8) {
+        let slot = slot as usize;
+        self.font_revisions[slot] = self.font_revisions[slot].wrapping_add(1);
+        self.mark_layout_dirty();
+        self.bump_raster_revision();
     }
 
     // ---- animation ---------------------------------------------------------

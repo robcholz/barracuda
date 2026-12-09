@@ -203,7 +203,7 @@ mod tests {
         let address = atlas.bitmap.as_ptr();
         assert_eq!(pixel(cache.get(&atlas, 1, 1).unwrap().0, 1), 0x2fff);
         cache.retire_frame();
-        atlas.bitmap.fill(255);
+        atlas.bitmap.to_mut().fill(255);
         assert_eq!(atlas.bitmap.as_ptr(), address);
         let (page, upload) = cache.get(&atlas, 2, 1).unwrap();
         assert!(upload);
@@ -215,10 +215,10 @@ mod tests {
         let old = core::mem::take(&mut source.bitmap);
         source.cell_w = 40;
         source.texture_cell_w = 16;
-        source.bitmap = alloc::vec![0;512*40*16];
+        source.bitmap = alloc::vec![0;512*40*16].into();
         for gid in 0..512 {
             for y in 0..16 {
-                source.bitmap[gid * 640 + y * 40..gid * 640 + y * 40 + 16]
+                source.bitmap.to_mut()[gid * 640 + y * 40..gid * 640 + y * 40 + 16]
                     .copy_from_slice(&old[gid * 256 + y * 16..gid * 256 + y * 16 + 16]);
             }
         }
