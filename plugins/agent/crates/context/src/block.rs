@@ -72,8 +72,6 @@ pub enum BlockKind {
     AssistantIdentity,
     UserProfile,
     GlobalMemory,
-    SessionContext,
-    SessionMemory,
     AgentMemory,
     SkillList,
     ReasoningEffort,
@@ -83,7 +81,6 @@ pub enum BlockKind {
     ActiveMode,
     ToolReminder,
     RecentContext,
-    OutputContract,
     /// An extension block placed explicitly within a band/scope. `order`
     /// disambiguates against other blocks sharing the same `(band, scope)`.
     Custom {
@@ -105,8 +102,6 @@ impl BlockKind {
             | BlockKind::AssistantIdentity
             | BlockKind::UserProfile
             | BlockKind::GlobalMemory
-            | BlockKind::SessionContext
-            | BlockKind::SessionMemory
             | BlockKind::AgentMemory
             | BlockKind::SkillList
             | BlockKind::ReasoningEffort
@@ -114,22 +109,18 @@ impl BlockKind {
             BlockKind::DeferredTools
             | BlockKind::ActiveMode
             | BlockKind::ToolReminder
-            | BlockKind::RecentContext
-            | BlockKind::OutputContract => Band::Volatile,
+            | BlockKind::RecentContext => Band::Volatile,
             BlockKind::Custom { band, .. } => *band,
         }
     }
 
-    /// The placement scope used for ordering. (For exception blocks this is the
-    /// scope they sort by, not necessarily their architectural ownership scope —
-    /// e.g. `OutputContract` sorts in the `Turn` tail by design.)
+    /// The placement scope used for ordering.
     pub fn scope(&self) -> Scope {
         match self {
             BlockKind::GlobalMemory
             | BlockKind::Soul
             | BlockKind::AssistantIdentity
             | BlockKind::UserProfile => Scope::Global,
-            BlockKind::SessionContext | BlockKind::SessionMemory => Scope::Session,
             BlockKind::AgentInstruction
             | BlockKind::StaticTools
             | BlockKind::ModePolicy
@@ -140,7 +131,7 @@ impl BlockKind {
             | BlockKind::ActiveMode
             | BlockKind::ToolReminder => Scope::Agent,
             BlockKind::ConversationSummary => Scope::Conversation,
-            BlockKind::RecentContext | BlockKind::OutputContract => Scope::Turn,
+            BlockKind::RecentContext => Scope::Turn,
             BlockKind::Custom { scope, .. } => *scope,
         }
     }
@@ -157,8 +148,6 @@ impl BlockKind {
             BlockKind::AssistantIdentity => 1,
             BlockKind::UserProfile => 2,
             BlockKind::GlobalMemory => 3,
-            BlockKind::SessionContext => 0,
-            BlockKind::SessionMemory => 1,
             BlockKind::AgentMemory => 0,
             BlockKind::SkillList => 1,
             BlockKind::ReasoningEffort => 3,
@@ -168,7 +157,6 @@ impl BlockKind {
             BlockKind::ActiveMode => 1,
             BlockKind::ToolReminder => 0,
             BlockKind::RecentContext => 0,
-            BlockKind::OutputContract => 2,
             BlockKind::Custom { order, .. } => *order,
         }
     }

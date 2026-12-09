@@ -35,7 +35,7 @@ Agent 的上下文组装器：把声明的内容转换为 LLM 请求的两个线
 | `Context` | 自有的、自带缓存的上下文：用 `with(Block)` / `with_reminder(kind, text)` 声明，或者为混合的 `ContextItem` 创建一个 `sink()`；用 `request(&history)` 读取。`version()` 只在前缀真正改变时递增（一个低成本的 LLM 前缀缓存键）。 |
 | `ContextItem<'a>` / `ContextSink<'a>` | 提供者统一的贡献路径：块的文本、历史消息和类型化的 reminder 通过同一个 sink 进入，而 `Context` 负责放置和缓存。 |
 | `Block<'a>` | 一段内容加上它的放置位置：`Block::new(kind, text)`。内容是一个 `Cow`，所以调用方可以自由传入 `&str`/`String`/`Cow`；`Context` 在真正改变时才复制它。 |
-| `BlockKind` | 规范的上下文类型（例如 `Soul`、`AssistantIdentity`、`UserProfile`、`GlobalMemory`、`AgentInstruction`、`ToolPolicy`、`ModePolicy`、`ActiveMode`、`ToolReminder`、`AgentMemory`、`SkillList`、`ReasoningEffort`、`RecentContext`、`OutputContract`），以及用于调用方自定义块的 `Custom { band, scope, order, label }`。 |
+| `BlockKind` | 规范的上下文类型（例如 `Soul`、`AssistantIdentity`、`UserProfile`、`GlobalMemory`、`AgentInstruction`、`ToolPolicy`、`ModePolicy`、`ActiveMode`、`ToolReminder`、`AgentMemory`、`SkillList`、`ReasoningEffort`、`RecentContext`），以及用于调用方自定义块的 `Custom { band, scope, order, label }`。 |
 | `Band` / `Scope` | 布局排序所依据的两个维度（持久性 band、所有权 scope）。 |
 | `RequestContext<'a>` | 组装好的 `(system, messages)` 交接物：一个 `system` 前缀加上尾部的两段（`history` + `reminders`），全部为借用。 |
 
@@ -48,7 +48,7 @@ use serde_json::json;
 let mut context = Context::new();
 context
     .with(Block::new(BlockKind::AgentInstruction, "You are a helpful agent."))
-    .with(Block::new(BlockKind::OutputContract, "Answer in one concise paragraph."));
+    .with(Block::new(BlockKind::ModePolicy, "Answer in one concise paragraph."));
 
 let history = json!([{ "role": "user", "content": "What's the weather?" }]);
 let request = context.request(&history);
