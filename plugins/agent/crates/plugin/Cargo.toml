@@ -12,7 +12,6 @@ barracuda-captive-portal-plugin.workspace = true
 barracuda-agent-runtime = { path = "../runtime", features = ["cache_profile", "multiagent"] }
 barracuda-model-api = { path = "../model-api" }
 barracuda-plugin.workspace = true
-barracuda-vfs.workspace = true
 barracuda-time-plugin.workspace = true
 barracuda-webserver-plugin.workspace = true
 barracuda-workflow-plugin.workspace = true

@@ -10,12 +10,9 @@ publish = false
 barracuda-board-hal.workspace = true
 embedded-graphics-core.workspace = true
 embassy-time.workspace = true
-portable-atomic.workspace = true
 portable-atomic-util.workspace = true
 barracuda-ui-runtime = { path = "../runtime" }
-barracuda-vfs.workspace = true
 critical-section = "1"
-embassy-executor.workspace = true
 embassy-futures.workspace = true
 embassy-sync.workspace = true
 log.workspace = true
