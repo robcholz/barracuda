@@ -1,6 +1,6 @@
 capacity: 8388608
 regions:
-  - name: system
+  - name: data
     offset: 0
     size: 2097152
     access: read-write

@@ -346,7 +346,7 @@ where
         log::info!("assembling Barracuda System");
         let mut prepared = resources::prepare(resources)?;
         log::info!("assigned selected Target resources to System roles");
-        let backend = mount_or_format_partition(prepared.partitions.system)?;
+        let backend = mount_or_format_partition(prepared.partitions.data)?;
         mount("/data", backend.clone(), MountOptions::read_write()).await?;
         log::info!("mounted System data filesystem");
         create_dir_all("/data/media").await?;

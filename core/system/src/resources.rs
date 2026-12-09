@@ -4,12 +4,12 @@ use barracuda_platform::{
 use barracuda_target_api::TargetResources;
 use embassy_net::Stack;
 
-const SYSTEM_PARTITION: &str = "system";
+const DATA_PARTITION: &str = "data";
 const KV_DATABASE_PARTITION: &str = "kv_database";
 const RESOURCES_PARTITION: &str = "resources";
 
 pub(super) struct PreparedPartitions<Region, const P: usize> {
-    pub(super) system: Region,
+    pub(super) data: Region,
     pub(super) kv_database: Region,
     pub(super) resources: PreparedFilesystemPartition<Region>,
     pub(super) remaining: Partitions<Region, P>,
@@ -62,11 +62,7 @@ pub(super) fn prepare<Region, Wifi, Entropy, BoardHal, const P: usize>(
             },
         board_hal,
     } = resources;
-    let system = take_partition(
-        &mut partitions,
-        SYSTEM_PARTITION,
-        PartitionAccess::ReadWrite,
-    )?;
+    let data = take_partition(&mut partitions, DATA_PARTITION, PartitionAccess::ReadWrite)?;
     let kv_database = take_partition(
         &mut partitions,
         KV_DATABASE_PARTITION,
@@ -83,7 +79,7 @@ pub(super) fn prepare<Region, Wifi, Entropy, BoardHal, const P: usize>(
         wifi,
         entropy,
         partitions: PreparedPartitions {
-            system: system.into_region(),
+            data: data.into_region(),
             kv_database: kv_database.into_region(),
             resources: PreparedFilesystemPartition {
                 filesystem: resources.filesystem(),
@@ -131,7 +127,7 @@ mod tests {
 
     fn partition(name: &'static str, access: PartitionAccess, region: u8) -> NamedPartition<u8> {
         let filesystem = match name {
-            "system" => PartitionFilesystem::LittleFs,
+            "data" => PartitionFilesystem::LittleFs,
             "resources" => PartitionFilesystem::FatFs,
             _ => PartitionFilesystem::Raw,
         };
@@ -161,7 +157,7 @@ mod tests {
             .insert(partition("future", PartitionAccess::ReadWrite, 4))
             .expect("insert future partition");
         partitions
-            .insert(partition("system", PartitionAccess::ReadWrite, 1))
+            .insert(partition("data", PartitionAccess::ReadWrite, 1))
             .expect("insert System partition");
         partitions
             .insert(partition("resources", PartitionAccess::ReadOnly, 3))
@@ -173,7 +169,7 @@ mod tests {
     fn prepares_target_resources_without_flattening_platform_and_board_hal() {
         let prepared = prepare(target(complete_partitions())).expect("prepare target resources");
 
-        assert_eq!(prepared.partitions.system, 1);
+        assert_eq!(prepared.partitions.data, 1);
         assert_eq!(prepared.partitions.kv_database, 2);
         assert_eq!(prepared.partitions.resources.region, 3);
         assert_eq!(
@@ -194,7 +190,7 @@ mod tests {
 
     #[test]
     fn rejects_each_missing_required_partition() {
-        for missing in ["system", "kv_database", "resources"] {
+        for missing in ["data", "kv_database", "resources"] {
             let mut partitions = complete_partitions();
             let _removed = partitions.take(missing);
 
@@ -213,7 +209,7 @@ mod tests {
     fn rejects_partition_access_that_does_not_match_its_system_role() {
         for (name, expected, actual) in [
             (
-                "system",
+                "data",
                 PartitionAccess::ReadWrite,
                 PartitionAccess::ReadOnly,
             ),

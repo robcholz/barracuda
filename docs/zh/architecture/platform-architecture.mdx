@@ -329,7 +329,7 @@ System 从集合中取出区域之后，再赋予它们业务含义：
 
 ~~~text
 partitions
-+-- system region            -> mount mutable LittleFS
++-- data region              -> mount mutable LittleFS
 +-- resources region         -> mount selected read-only FATFS or LittleFS
 +-- region selected by System -> open ekv
 +-- remaining regions         -> OTA, boot state, or future consumers
@@ -370,7 +370,7 @@ System 为每个全局 VFS 根目录指定一份生命周期契约和一个默�
 | `/resources` | 由原生分区元数据选择的 FATFS 或 LittleFS | 只读的镜像内容。升级可能替换整个文件系统。 |
 | `/data` | LittleFS | 保证正确性所需的持久读写状态。System 永远不驱逐它。 |
 | `/cache` | MemFS | 读写的可重新生成或临时内容。每次重启后为空，运行期间也可能被清空。MemFS 把文件页面放在大容量内存中，所以它的容量就是大容量内存的剩余空间；放不下的写入会以 `FsError::NoSpace` 失败，文件保持不变。 |
-| `/media` | 由 Target 选择的已安装文件系统；目前是 System LittleFS 的一个子树 | 稳定、持久、大容量的运行时内容。它的物理介质可以是焊接的存储、已安装的存储或 Flash 上的 FATFS，但在 System 运行期间它的命名空间不会消失。 |
+| `/media` | 由 Target 选择的已安装文件系统；目前是 `data` LittleFS 分区的一个子树 | 稳定、持久、大容量的运行时内容。它的物理介质可以是焊接的存储、已安装的存储或 Flash 上的 FATFS，但在 System 运行期间它的命名空间不会消失。 |
 | `/removable` | 只读的 MemFS 命名空间锚点，加上动态的子挂载 | 可能出现和消失的文件系统的运行时命名空间。每个存在的介质以读写方式挂载在 `/removable/<slot-id>`；锚点本身不存储任何内容。 |
 
 无论原生开发板布局选择的是哪种文件系统，System 都以只读方式挂载 `/resources`。默认的 `/media` 挂载限定在挂载于 `/data` 的同一个持久 LittleFS 后端的 `/media` 子树；单独的 VFS 挂载保留了生命周期边界和跨挂载点重命名的行为，而无需发明另一个原生分区。未来的 Target 可以提供一个专用的已安装大容量介质后端，同时保留相同的逻辑契约。

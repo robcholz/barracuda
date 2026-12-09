@@ -14,7 +14,7 @@ phy_init,     data, phy,     0x11000,  0x1000,
 ";
 const DATA: &str = "\
 kv_database,  data, 0x80,    0x2e0000, 0x40000,
-system,       data, littlefs,0x320000, 0x80000,
+data,         data, littlefs,0x320000, 0x80000,
 resources,    data, fat,     0x3a0000, 0x60000, readonly
 ";
 

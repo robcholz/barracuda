@@ -28,7 +28,7 @@ fn application_uses_the_selected_target_resource_factory() -> Result<(), std::io
     assert!(system.contains("PlatformResources<Partitions<"));
     assert!(!system.contains("barracuda_tls"));
     assert!(!system.contains("http_client"));
-    assert!(system.contains("mount_or_format_partition(prepared.partitions.system)"));
+    assert!(system.contains("mount_or_format_partition(prepared.partitions.data)"));
     assert!(system.contains("prepared.partitions.resources.filesystem"));
     assert!(system.contains("mod read_only_flash;"));
     let resources_mount = std::fs::read_to_string(root.join("core/system/src/read_only_flash.rs"))?;
@@ -60,7 +60,7 @@ fn application_uses_the_selected_target_resource_factory() -> Result<(), std::io
     let resources = std::fs::read_to_string(root.join("core/system/src/resources.rs"))?;
     let manifest = std::fs::read_to_string(root.join("core/system/Cargo.toml"))?;
     assert!(manifest.contains("barracuda-vfs-memfs.workspace = true"));
-    assert!(resources.contains("SYSTEM_PARTITION: &str = \"system\""));
+    assert!(resources.contains("DATA_PARTITION: &str = \"data\""));
     assert!(resources.contains("KV_DATABASE_PARTITION: &str = \"kv_database\""));
     assert!(resources.contains("RESOURCES_PARTITION: &str = \"resources\""));
     assert!(resources.contains("take_partition("));

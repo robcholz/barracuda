@@ -80,7 +80,7 @@ fn resolves_resources_region_from_selected_stm32_linker_layout() {
         "stm-test",
         "name: stm-test\nhardware:\n  chip: stm32u5a5zj\ntoolchain:\n  target: thumbv8m.main-none-eabihf\nnative-layout:\n  artifact: memory.x\n",
         "memory.x",
-        "MEMORY\n{\n  SYSTEM (rw) : ORIGIN = 0x08120000, LENGTH = 256K\n  RESOURCES (r) : ORIGIN = 0x08160000, LENGTH = 256K /* filesystem: fatfs */\n}\n",
+        "MEMORY\n{\n  DATA (rw) : ORIGIN = 0x08120000, LENGTH = 256K\n  RESOURCES (r) : ORIGIN = 0x08160000, LENGTH = 256K /* filesystem: fatfs */\n}\n",
     );
 
     let region = selected_resources_region(root.path()).expect("selected resources region");

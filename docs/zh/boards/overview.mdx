@@ -170,7 +170,7 @@ cargo run
 
 ## ESP Flash 布局
 
-ESP 开发板的 `partitions.csv` 把 `nvs`、`otadata` 和 `phy_init` 放在 `0x20000` 以下，应用槽位从 `0x20000` 开始，之后是 `kv_database`、`system` 和 `resources`。应用槽位的数量取决于 Flash 大小：
+ESP 开发板的 `partitions.csv` 把 `nvs`、`otadata` 和 `phy_init` 放在 `0x20000` 以下，应用槽位从 `0x20000` 开始，之后是 `kv_database`、`data` 和 `resources`。应用槽位的数量取决于 Flash 大小：
 
 | Flash | 应用槽位 | 每个槽位的大小 |
 | --- | --- | --- |

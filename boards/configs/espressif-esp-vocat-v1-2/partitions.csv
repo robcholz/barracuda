@@ -5,5 +5,5 @@ phy_init,     data, phy,     0x11000,  0x1000,
 ota_0,        app,  ota_0,   0x20000,  0x4b0000,
 ota_1,        app,  ota_1,   0x4d0000, 0x4b0000,
 kv_database,  data, 0x80,    0x980000, 0x100000,
-system,       data, littlefs,0xa80000, 0x180000,
+data,         data, littlefs,0xa80000, 0x180000,
 resources,    data, fat,     0xc00000, 0x400000, readonly
