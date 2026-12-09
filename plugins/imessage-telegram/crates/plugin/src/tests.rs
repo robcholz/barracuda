@@ -598,38 +598,6 @@ rusty_fork_test! {
     }
 }
 
-struct LegacyConfiguration;
-
-impl Scenario for LegacyConfiguration {
-    fn run<Storage: PluginStorage>(&self, harness: Harness<Storage>) -> Option<ReceiveRuntime> {
-        assert_eq!(
-            harness.status(),
-            json!({"configured": true, "mode": "send", "owners": {"count": 0}})
-        );
-        assert_eq!(harness.stored("mode").as_deref(), Some(&br#""send""#[..]));
-        assert!(harness.registered());
-        harness.run_for(Duration::from_millis(50));
-        assert!(harness.polls().is_empty());
-        assert_eq!(harness.channel.receive().in_use(), 0);
-        None
-    }
-}
-
-rusty_fork_test! {
-    /// Runs in a process of its own: the Gateway's receive buffers are
-    /// static, so each test needs a fresh process to get them.
-    #[test]
-    fn a_configuration_stored_before_modes_sends_only() {
-        run(
-            Setup {
-                configured: true,
-                ..Setup::unconfigured()
-            },
-            LegacyConfiguration,
-        );
-    }
-}
-
 #[test]
 fn stored_configuration_round_trips_every_field() -> Result<(), serde_json::Error> {
     let config = ConfigRequest {

@@ -50,8 +50,7 @@ The mode is the Gateway's `ChannelMode`:
 - `send`: the `telegram` channel is registered with the Gateway and only sends;
 - `send_receive`: registered, plus the receive loop.
 
-A newly configured channel starts in `send_receive`. A configuration stored
-before modes existed loads as `send`. The `telegram` channel is registered with
+A newly configured channel starts in `send_receive`. The `telegram` channel is registered with
 the Gateway exactly while the channel is configured and its mode is not
 `disabled`; the registration lives in the channel state the endpoints and the
 task share.

@@ -191,7 +191,6 @@ trait Inspect {
     fn stored(&self, key: &str) -> Option<Vec<u8>>;
     fn receive_state(&self) -> ReceiveState;
     fn in_use(&self) -> usize;
-    fn mode(&self) -> ChannelMode;
     fn entry_status(&self) -> EntryStatus;
     fn pairing_code(&self) -> Option<String>;
     fn owner_ids(&self) -> Vec<String>;
@@ -209,10 +208,6 @@ impl<Storage: PluginStorage> Inspect for InkboxState<Storage> {
 
     fn in_use(&self) -> usize {
         ChannelControl::receive(self).in_use()
-    }
-
-    fn mode(&self) -> ChannelMode {
-        ChannelControl::mode(self)
     }
 
     fn entry_status(&self) -> EntryStatus {

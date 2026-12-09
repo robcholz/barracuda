@@ -70,11 +70,7 @@ pub(crate) fn build_channel<Storage: PluginStorage>(
         .map(|bytes| decode_configuration(&bytes))
         .transpose()
         .map_err(PluginError::registration)?;
-    let mode = embassy_futures::block_on(gateway.load_mode(
-        &storage,
-        config.is_some(),
-        ChannelMode::legacy(),
-    ))?;
+    let mode = embassy_futures::block_on(gateway.load_mode(&storage))?;
     let http = gateway.http();
     let connect: Connect = Box::new(move |config| {
         let sender: Rc<dyn MessageChannel> = Rc::new(Telegram::new(http.clone(), config));

@@ -209,21 +209,19 @@ pub enum ChannelMode { Disabled, Send, #[default] SendReceive }
 impl ChannelMode {
     pub const ALL: &[Self];                  // disabled, send, send_receive
     pub const WITHOUT_SEND_ONLY: &[Self];    // WeChat: disabled, send_receive
-    pub const fn legacy() -> Self;           // Send: configs stored before modes
     pub const fn registers(self) -> bool;    // not Disabled
     pub const fn receives(self) -> bool;     // SendReceive
 }
 impl IMessageGateway {
-    pub async fn load_mode<S: PluginStorage>(&self, storage: &S, configured: bool,
-        legacy: ChannelMode) -> Result<ChannelMode, StorageError>;
+    pub async fn load_mode<S: PluginStorage>(&self, storage: &S)
+        -> Result<ChannelMode, StorageError>;
     pub async fn store_mode<S: PluginStorage>(&self, storage: &S, mode: ChannelMode)
         -> Result<(), StorageError>;
 }
 ```
 
-模式以 JSON 字符串的形式存储在它自己的键 `mode` 下。没有存储模式时，`load_mode` 对已配置的消息通道返回 `legacy`，对未配置的消息通道返回
-`send_receive`，并把结果存储下来。微信把
-`ChannelMode::SendReceive` 作为 `legacy` 传入。
+模式以 JSON 字符串的形式存储在它自己的键 `mode` 下。没有可读的存储模式时，`load_mode` 返回默认值
+`send_receive`。
 
 **接收循环脚手架。**
 
@@ -374,8 +372,7 @@ Gateway 本身不提供门户入口，也不依赖 captive portal。它的测试
    `require::<IMessageGateway>("imessage-gateway")`。从 `gateway.receive_control()` 获取控制器；通过 webhook 接收的 BlueBubbles 则使用 `gateway.webhook_receive_control()`（`UnlimitedSlots`）。
 3. **状态**。在 `register` 中：
    - 加载配置；
-   - `gateway.load_mode(&storage, configured, ChannelMode::legacy())`
-     （微信：`ChannelMode::SendReceive`）；
+   - `gateway.load_mode(&storage)`；
    - 把所有者名单保存在 `OnDemand<Owners<_>>` 中，只有在消息通道已配置时才用
      `gateway.load_owners(storage.clone())` 加载，可以在这里加载，也可以在存储配置之前加载；
    - 把游标和其他接收簿记放在由第一个 session 加载的 `OnDemand` 中，这样未配置的消息通道不持有也不读取其中任何内容；

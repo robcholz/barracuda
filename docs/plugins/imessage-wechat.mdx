@@ -58,8 +58,7 @@ registration. The allowed accounts are loaded only once a bot is linked. See
 
 WeChat offers `disabled` and `send_receive` (`ChannelMode::WITHOUT_SEND_ONLY`):
 iLink sends need the inbound `context_token` and recent user activity, so
-there is no send-only mode. A newly linked channel and a configuration stored
-before modes existed both receive; a stored `send` is read as `send_receive`.
+there is no send-only mode. A newly linked channel receives; a stored `send` is read as `send_receive`.
 `disabled` drops the Gateway registration, the receive session, and the slot.
 
 ## Receiving

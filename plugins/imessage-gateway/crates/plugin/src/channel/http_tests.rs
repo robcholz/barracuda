@@ -639,48 +639,20 @@ fn owners_endpoint_without_entropy_offers_no_code() {
     with_storage(OwnersWithoutEntropy);
 }
 
-struct ModeMigration;
+struct ModeDefaults;
 
-impl Scenario for ModeMigration {
+impl Scenario for ModeDefaults {
     fn run<Storage: PluginStorage>(self, storage: Storage) {
         block_on(async {
-            // A channel configured before modes existed keeps sending only.
             assert_eq!(
-                load_mode(&storage, true, ChannelMode::legacy())
-                    .await
-                    .expect("mode"),
-                ChannelMode::Send
-            );
-            // The migrated mode is stored, so it no longer depends on `configured`.
-            assert_eq!(
-                load_mode(&storage, false, ChannelMode::legacy())
-                    .await
-                    .expect("mode"),
-                ChannelMode::Send
-            );
-            storage.delete(MODE_STORAGE_KEY).await.expect("delete");
-            // WeChat migrates to send_receive.
-            assert_eq!(
-                load_mode(&storage, true, ChannelMode::SendReceive)
-                    .await
-                    .expect("mode"),
-                ChannelMode::SendReceive
-            );
-            storage.delete(MODE_STORAGE_KEY).await.expect("delete");
-            // A channel without a configuration gets the default.
-            assert_eq!(
-                load_mode(&storage, false, ChannelMode::legacy())
-                    .await
-                    .expect("mode"),
+                load_mode(&storage).await.expect("mode"),
                 ChannelMode::SendReceive
             );
             store_mode(&storage, ChannelMode::Disabled)
                 .await
                 .expect("store");
             assert_eq!(
-                load_mode(&storage, true, ChannelMode::legacy())
-                    .await
-                    .expect("mode"),
+                load_mode(&storage).await.expect("mode"),
                 ChannelMode::Disabled
             );
             storage
@@ -688,18 +660,16 @@ impl Scenario for ModeMigration {
                 .await
                 .expect("put");
             assert_eq!(
-                load_mode(&storage, true, ChannelMode::legacy())
-                    .await
-                    .expect("mode"),
-                ChannelMode::Send
+                load_mode(&storage).await.expect("mode"),
+                ChannelMode::SendReceive
             );
         });
     }
 }
 
 #[test]
-fn load_mode_migrates_old_and_new_channels() {
-    with_storage(ModeMigration);
+fn load_mode_reads_the_stored_mode_or_the_default() {
+    with_storage(ModeDefaults);
 }
 
 #[test]

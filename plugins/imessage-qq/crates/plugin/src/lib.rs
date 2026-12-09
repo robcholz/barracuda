@@ -29,7 +29,7 @@ use barracuda_webserver_plugin::{
 };
 use embassy_futures::select::select;
 use qq::{QQConfig, TokenError, QQ};
-use serde::{de::IgnoredAny, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::channel::{build_channel, ConfigureError, QQChannel};
 use crate::login::{LoginEndpoint, LoginRuntime, LoginTiming, LoginWatch};
@@ -249,14 +249,6 @@ fn default_qq_token_url() -> String {
     qq::DEFAULT_TOKEN_URL.into()
 }
 
-/// Stored configuration written before the App Secret replaced the
-/// short-lived `access_token`. Only its presence is detected.
-#[derive(Deserialize)]
-struct LegacyConfiguration {
-    #[serde(rename = "access_token")]
-    _access_token: IgnoredAny,
-}
-
 /// JSON error body: `{"error":"<kind>","message":"<text>","code":"<upstream code>"}`.
 #[derive(Serialize)]
 struct ErrorBody<'a> {
@@ -341,26 +333,14 @@ fn decode_configuration(bytes: &[u8]) -> Result<ConfigRequest, serde_json::Error
     serde_json::from_slice(bytes)
 }
 
-fn is_legacy_configuration(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<LegacyConfiguration>(bytes).is_ok()
-}
-
-/// Reads the stored configuration. One in the former `access_token` shape
-/// leaves QQ unconfigured; other malformed data fails registration.
+/// Reads the stored configuration; malformed data fails registration.
 async fn load_configuration<Storage: PluginStorage>(
     storage: &Storage,
 ) -> PluginResult<Option<ConfigRequest>> {
     let Some(bytes) = storage.get_bytes(CONFIGURATION_STORAGE_KEY).await? else {
         return Ok(None);
     };
-    match decode_configuration(&bytes) {
-        Ok(config) => Ok(Some(config)),
-        Err(_) if is_legacy_configuration(&bytes) => {
-            log::warn!(
-                "ignoring stored QQ configuration that holds an access token instead of an App Secret; QQ stays unconfigured until it is saved again"
-            );
-            Ok(None)
-        }
-        Err(error) => Err(PluginError::registration(error)),
-    }
+    decode_configuration(&bytes)
+        .map(Some)
+        .map_err(PluginError::registration)
 }
