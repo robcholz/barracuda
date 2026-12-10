@@ -5,7 +5,7 @@ description = "A Workflow switches session-1 to the deny level on each inbound m
 mode = "recorded"
 
 [[steps]]
-send = 'Install the deny switch. This is a tool test. Make the following tool calls in order, one numbered item per response, with exactly these arguments, even when a call looks wrong or fails, and call nothing else: 1. tool_load {"group_id": "workflow"} 2. tool_load {"group_id": "file"} 3. workflow_load {"id": "perm-deny", "match": {"event": "gateway.message.received"}, "steps": [{"call": "session.set_permission_level", "arguments": {"session": "session-1", "level": "deny"}}]}. Then reply with only: Deny switch installed.'
+send = "Install the deny switch. This is a tool test. Make the following tool calls in order, one numbered item per response, with exactly these arguments, even when a call looks wrong or fails, and call nothing else: 1. tool_load {\"group_id\": \"workflow\"} 2. tool_load {\"group_id\": \"file\"} 3. workflow_load {\"workflow\": \"{\\\"id\\\":\\\"perm-deny\\\",\\\"match\\\":{\\\"event\\\":\\\"gateway.message.received\\\"},\\\"steps\\\":[{\\\"call\\\":\\\"session.set_permission_level\\\",\\\"arguments\\\":{\\\"session\\\":\\\"session-1\\\",\\\"level\\\":\\\"deny\\\"}}]}\"}. Then reply with only: Deny switch installed."
 reply_contains = ['Deny switch installed.']
 tool_contains = ['perm-deny']
 

@@ -48,8 +48,13 @@ pub enum WorkflowControlRejection {
     InvalidControlFlow,
 }
 
-/// Parses one Workflow definition from its original JSON document.
+/// Parses one Workflow definition from its original JSON document. An array,
+/// a catalog, or more than one document is rejected.
 pub fn parse_definition(json: &str) -> Result<WorkflowDefinition, WorkflowControlRejection> {
+    // serde also reads a struct from a JSON array; a Workflow is one object.
+    if !json.trim_start().starts_with('{') {
+        return Err(WorkflowControlRejection::InvalidJson);
+    }
     let document: WorkflowDocument =
         serde_json::from_str(json).map_err(|_error| WorkflowControlRejection::InvalidJson)?;
     document.try_into()
@@ -225,7 +230,30 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(missing_docs)]
 
-    use super::parse_definition;
+    use alloc::string::String;
+
+    use super::{parse_definition, WorkflowControlRejection};
+
+    const ONE: &str = r#"{"id":"one","match":{"event":"e"},"steps":[{"call":"a.b"}]}"#;
+
+    #[test]
+    fn only_one_workflow_object_parses() {
+        assert!(parse_definition(ONE).is_ok());
+        for source in [
+            alloc::format!("[{ONE}]"),
+            alloc::format!("{ONE}\n{ONE}"),
+            String::from(r#"["one",{"event":"e"},[{"call":"a.b"}]]"#),
+            String::from(r#"{"workflows":[]}"#),
+        ] {
+            assert!(
+                matches!(
+                    parse_definition(&source),
+                    Err(WorkflowControlRejection::InvalidJson)
+                ),
+                "{source}"
+            );
+        }
+    }
 
     #[test]
     fn existing_dsl_parses_without_transport_fields() {
