@@ -47,8 +47,7 @@ login route on the `WebServer` itself. HTTP requests go through
 `IMessageGateway::http`. The allowed accounts are loaded only once the channel is
 configured, and the gateway session by the first receive session. The `qq` channel is registered with the
 Gateway exactly while it is configured and its mode is `send` or
-`send_receive`. A configuration stored before modes existed loads as `send`;
-a new configuration starts in `send_receive`. The portal entry's
+`send_receive`. A new configuration starts in `send_receive`. The portal entry's
 `GET /portal/status` record is "Waiting for scan" (`attention`) while a scan-to-bind
 session waits, otherwise the Gateway's `channel_status` of the channel ("Not set up", "Disabled",
 "Send only", "Receiving", "Connecting", "No slot", or "Disconnected"). See [HTTP API](/plugins/imessage-qq/http).

@@ -57,6 +57,7 @@ impl Preview {
             DocumentAssets {
                 styles,
                 fonts: &fonts,
+                system_fonts: &[],
             },
             width as f32,
             height as f32,

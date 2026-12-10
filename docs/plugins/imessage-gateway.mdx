@@ -268,22 +268,20 @@ pub enum ChannelMode { Disabled, Send, #[default] SendReceive }
 impl ChannelMode {
     pub const ALL: &[Self];                  // disabled, send, send_receive
     pub const WITHOUT_SEND_ONLY: &[Self];    // WeChat: disabled, send_receive
-    pub const fn legacy() -> Self;           // Send: configs stored before modes
     pub const fn registers(self) -> bool;    // not Disabled
     pub const fn receives(self) -> bool;     // SendReceive
 }
 impl IMessageGateway {
-    pub async fn load_mode<S: PluginStorage>(&self, storage: &S, configured: bool,
-        legacy: ChannelMode) -> Result<ChannelMode, StorageError>;
+    pub async fn load_mode<S: PluginStorage>(&self, storage: &S)
+        -> Result<ChannelMode, StorageError>;
     pub async fn store_mode<S: PluginStorage>(&self, storage: &S, mode: ChannelMode)
         -> Result<(), StorageError>;
 }
 ```
 
-The mode is stored under its own key, `mode`, as a JSON string. When no mode is
-stored, `load_mode` returns `legacy` for an already configured channel and
-`send_receive` for an unconfigured one, and stores the result. WeChat passes
-`ChannelMode::SendReceive` as `legacy`.
+The mode is stored under its own key, `mode`, as a JSON string. When no
+readable mode is stored, `load_mode` stores and returns the default,
+`send_receive`.
 
 **Receive-loop scaffold.**
 
@@ -459,8 +457,7 @@ portal. Its tests are in `resources/web/tests/`.
    webhook, takes `gateway.webhook_receive_control()` (`UnlimitedSlots`).
 3. **State.** In `register`:
    - load the configuration;
-   - `gateway.load_mode(&storage, configured, ChannelMode::legacy())`
-     (WeChat: `ChannelMode::SendReceive`);
+   - `gateway.load_mode(&storage)`;
    - keep the owner book in an `OnDemand<Owners<_>>`, loaded with
      `gateway.load_owners(storage.clone())` only when the channel is
      configured, here or before a configuration is stored;

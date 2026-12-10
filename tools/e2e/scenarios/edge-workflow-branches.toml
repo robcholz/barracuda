@@ -19,29 +19,10 @@ tool_calls = [{ name = "tool_load", arguments = { group_id = "workflow" } }]
 tool_calls = [{ name = "tool_load", arguments = { group_id = "scheduler" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-branch-a", match = { event = "scheduler.triggered", topic = "e2e-branch-a" }, steps = [
-    { if = { source = "$event.input.run_number", equals = 1 }, then = [
-        { call = "vm.run", arguments = { source = "for i = 1, 2 do print('a' .. i) end" } },
-        { return = {} },
-    ], else = [
-        { call = "vm.run", arguments = { source = "for i = 1, 3 do print('b' .. i) end" } },
-    ] },
-    { call = "vm.run", arguments = { source = "for i = 1, 4 do print('c' .. i) end" } },
-] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-branch-a\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-branch-a\"},\"steps\":[{\"if\":{\"source\":\"$event.input.run_number\",\"equals\":1},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 2 do print('a' .. i) end\"}},{\"return\":{}}],\"else\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 3 do print('b' .. i) end\"}}]},{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 4 do print('c' .. i) end\"}}]}" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-branch-b", match = { event = "scheduler.triggered", topic = "e2e-branch-b" }, steps = [
-    { call = "vm.run", arguments = { source = "for i = 1, 5 do print('d' .. i) end" } },
-    { if = { source = "$previous.output.outcome", not_equals = "success" }, then = [
-        { call = "vm.run", arguments = { source = "for i = 1, 6 do print('f' .. i) end" } },
-    ], else = [
-        { if = { source = "$event.input.missing", equals = "anything" }, then = [
-            { call = "vm.run", arguments = { source = "for i = 1, 7 do print('g' .. i) end" } },
-        ], else = [
-            { call = "vm.run", arguments = { source = "for i = 1, 8 do print('h' .. i) end" } },
-        ] },
-    ] },
-] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-branch-b\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-branch-b\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 5 do print('d' .. i) end\"}},{\"if\":{\"source\":\"$previous.output.outcome\",\"not_equals\":\"success\"},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 6 do print('f' .. i) end\"}}],\"else\":[{\"if\":{\"source\":\"$event.input.missing\",\"equals\":\"anything\"},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 7 do print('g' .. i) end\"}}],\"else\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 8 do print('h' .. i) end\"}}]}]}]}" } }]
 
 [[model.responses]]
 tool_calls = [{ name = "scheduler_schedule", arguments = { id = "e2e-branch-a", trigger = { type = "interval", at = "${now+12s}", every_seconds = 3, count = 2 } } }]
@@ -56,8 +37,8 @@ text = "Both branching Workflows are scheduled."
 send = "Load and schedule the branching Workflows."
 reply_contains = ["Both branching Workflows are scheduled."]
 tool_contains = [
-    '''"else": [{"call": "vm.run", "arguments": {"source": "for i = 1, 3 do print('b' .. i) end"}}]}, {"call": "vm.run", "arguments": {"source": "for i = 1, 4 do print('c' .. i) end"}}]}{}''',
-    '''"else": [{"call": "vm.run", "arguments": {"source": "for i = 1, 8 do print('h' .. i) end"}}]}]}]}{}''',
+    '''{\"id\":\"e2e-branch-a\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-branch-a\"},\"steps\":[{\"if\":{\"source\":\"$event.input.run_number\",\"equals\":1},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 2 do print('a' .. i) end\"}},{\"return\":{}}],\"else\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 3 do print('b' .. i) end\"}}]},{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 4 do print('c' .. i) end\"}}]}"}{}''',
+    '''{\"id\":\"e2e-branch-b\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-branch-b\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 5 do print('d' .. i) end\"}},{\"if\":{\"source\":\"$previous.output.outcome\",\"not_equals\":\"success\"},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 6 do print('f' .. i) end\"}}],\"else\":[{\"if\":{\"source\":\"$event.input.missing\",\"equals\":\"anything\"},\"then\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 7 do print('g' .. i) end\"}}],\"else\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"for i = 1, 8 do print('h' .. i) end\"}}]}]}]}"}{}''',
     '{"id":"e2e-branch-a"}',
     '{"id":"e2e-branch-b"}',
 ]

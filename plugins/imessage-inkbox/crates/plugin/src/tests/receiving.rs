@@ -321,26 +321,6 @@ rusty_fork_test! {
     /// Runs in a process of its own: the Gateway's receive buffers are
     /// static, so each test needs a fresh process to get them.
     #[test]
-    fn a_configuration_stored_before_modes_sends_only() {
-        run(
-            Setup {
-                mode: None,
-                ..Setup::configured("send")
-            },
-            |harness| {
-                assert_eq!(harness.channel.mode(), ChannelMode::Send);
-                harness.run_for(Duration::from_millis(50));
-                assert!(harness.polls().is_empty());
-                assert_eq!(harness.stored("mode"), Some(json!("send")));
-            },
-        );
-    }
-}
-
-rusty_fork_test! {
-    /// Runs in a process of its own: the Gateway's receive buffers are
-    /// static, so each test needs a fresh process to get them.
-    #[test]
     fn a_full_pool_waits_for_a_slot() {
         run(
             Setup {

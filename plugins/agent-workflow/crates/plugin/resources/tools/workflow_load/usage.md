@@ -1,4 +1,10 @@
-Call `workflow_actions` first, then construct a complete Workflow definition.
+Call `workflow_actions` first, then pass one complete Workflow as a JSON
+document string in `workflow`:
+`{"id":"<id>","match":{"event":"<event>","topic":"<optional>"},"steps":[...]}`.
+A step is `{"call":"<action address>","arguments":{...}}`, `{"return":{}}`, or
+`{"if":{"source":"<link>","equals":<value>},"then":[...],"else":[...]}`
+(`not_equals` instead of `equals`). An array, a catalog, or more than one
+document is rejected.
 `workflow_load` validates every Action address, argument link, and adjacent
 response/request schema before persisting the definition.
 A `$previous.output.<field>` argument is valid when one of the previous

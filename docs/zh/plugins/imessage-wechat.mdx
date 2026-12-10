@@ -31,7 +31,7 @@ IMessage WeChat 插件把微信 iLink 添加为 iMessage Gateway 的消息通道
 
 ## 模式
 
-微信提供 `disabled` 和 `send_receive`（`ChannelMode::WITHOUT_SEND_ONLY`）：iLink 发送消息需要入站的 `context_token` 和最近的用户活动，所以没有仅发送模式。新绑定的消息通道，以及在引入模式之前保存的配置，都会接收消息；已保存的 `send` 会被读作 `send_receive`。`disabled` 会丢弃 Gateway 注册、接收会话和槽位。
+微信提供 `disabled` 和 `send_receive`（`ChannelMode::WITHOUT_SEND_ONLY`）：iLink 发送消息需要入站的 `context_token` 和最近的用户活动，所以没有仅发送模式。新绑定的消息通道会接收消息；已保存的 `send` 会被读作 `send_receive`。`disabled` 会丢弃 Gateway 注册、接收会话和槽位。
 
 ## 接收
 

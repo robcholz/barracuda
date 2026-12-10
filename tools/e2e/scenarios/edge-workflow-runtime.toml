@@ -16,13 +16,13 @@ tool_calls = [{ name = "tool_load", arguments = { group_id = "workflow" } }]
 tool_calls = [{ name = "tool_load", arguments = { group_id = "scheduler" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-missing", match = { event = "scheduler.triggered", topic = "e2e-missing" }, steps = [{ call = "vm.run", arguments = { source = "$event.input.missing" } }] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-missing\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-missing\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"$event.input.missing\"}}]}" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-typed", match = { event = "scheduler.triggered", topic = "e2e-typed" }, steps = [{ call = "vm.run", arguments = { source = 42 } }] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-typed\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-typed\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":42}}]}" } }]
 
 [[model.responses]]
-tool_calls = [{ name = "workflow_load", arguments = { id = "e2e-event-src", match = { event = "scheduler.triggered", topic = "--e2e-src" }, steps = [{ call = "vm.run", arguments = { source = "$event.input.id" } }] } }]
+tool_calls = [{ name = "workflow_load", arguments = { workflow = "{\"id\":\"e2e-event-src\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"--e2e-src\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"$event.input.id\"}}]}" } }]
 
 [[model.responses]]
 tool_calls = [{ name = "scheduler_schedule", arguments = { id = "e2e-missing", trigger = { type = "once", at = "${now+12s}" } } }]
@@ -40,9 +40,9 @@ text = "All three Workflows are scheduled."
 send = "Load and schedule the three Workflows."
 reply_contains = ["All three Workflows are scheduled."]
 tool_contains = [
-    '"arguments": {"source": "$event.input.missing"}}]}{}',
-    '"arguments": {"source": 42}}]}{}',
-    '"arguments": {"source": "$event.input.id"}}]}{}',
+    '{\"id\":\"e2e-missing\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-missing\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"$event.input.missing\"}}]}"}{}',
+    '{\"id\":\"e2e-typed\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"e2e-typed\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":42}}]}"}{}',
+    '{\"id\":\"e2e-event-src\",\"match\":{\"event\":\"scheduler.triggered\",\"topic\":\"--e2e-src\"},\"steps\":[{\"call\":\"vm.run\",\"arguments\":{\"source\":\"$event.input.id\"}}]}"}{}',
     '{"id":"e2e-missing"}',
     '{"id":"e2e-typed"}',
     '{"id":"--e2e-src"}',

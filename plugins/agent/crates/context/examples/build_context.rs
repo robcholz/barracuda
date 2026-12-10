@@ -38,7 +38,12 @@ fn main() {
     // scrambled — the wire order is fixed by BlockKind.
     context
         .with(Block::new(
-            BlockKind::OutputContract,
+            BlockKind::Custom {
+                band: Band::Volatile,
+                scope: Scope::Turn,
+                order: 1,
+                label: Cow::Borrowed("OutputContract"),
+            },
             "Respond as JSON: {actions, blockers, needs_approval, next_step}.",
         ))
         .with(Block::new(

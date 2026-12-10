@@ -65,8 +65,7 @@ impl WorkflowService {
     pub async fn load(&self, json: &str) -> Result<(), WorkflowServiceError> {
         let mut restored = self.restored.lock().await;
         self.ensure_restored(&mut restored).await?;
-        let definition = parse_definition(json).map_err(WorkflowServiceError::Rejected)?;
-        validate_definition(&self.actions, &definition).map_err(WorkflowServiceError::Rejected)?;
+        let definition = self.validated(json)?;
         if self.control.contains(definition.id()) {
             return Err(WorkflowServiceError::Rejected(
                 WorkflowControlRejection::DuplicateId,
@@ -91,11 +90,16 @@ impl WorkflowService {
     pub async fn load_transient(&self, json: &str) -> Result<(), WorkflowServiceError> {
         let mut restored = self.restored.lock().await;
         self.ensure_restored(&mut restored).await?;
-        let definition = parse_definition(json).map_err(WorkflowServiceError::Rejected)?;
-        validate_definition(&self.actions, &definition).map_err(WorkflowServiceError::Rejected)?;
+        let definition = self.validated(json)?;
         self.control
             .load(definition)
             .map_err(|_error| WorkflowServiceError::Rejected(WorkflowControlRejection::DuplicateId))
+    }
+
+    fn validated(&self, json: &str) -> Result<WorkflowDefinition, WorkflowServiceError> {
+        let definition = parse_definition(json).map_err(WorkflowServiceError::Rejected)?;
+        validate_definition(&self.actions, &definition).map_err(WorkflowServiceError::Rejected)?;
+        Ok(definition)
     }
 
     /// Durably unloads one Workflow without cancelling running snapshots.

@@ -126,6 +126,7 @@ impl VirtualSpiBus {
         // embedded-hal: the longer buffer sets the length; missing write
         // bytes are 00h and extra read bytes are discarded.
         let length = read.len().max(write.len());
+        let _host = barracuda_host_heap::HostOnly::enter();
         let mut out = vec![0; length];
         out[..write.len()].copy_from_slice(write);
         let mut input = vec![0; length];

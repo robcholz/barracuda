@@ -56,7 +56,7 @@ const BLOCK_SEPARATOR: &str = "\n\n";
 /// // Blocks may be declared in any order; the wire order is fixed by BlockKind.
 /// context
 ///     .with(Block::new(BlockKind::AgentInstruction, "You are a helpful agent."))
-///     .with(Block::new(BlockKind::OutputContract, "Answer in one concise paragraph."));
+///     .with(Block::new(BlockKind::ModePolicy, "Answer in one concise paragraph."));
 ///
 /// let history = [ChatMessage::new(&json!({ "role": "user", "content": "What's the weather?" }))];
 /// let request = context.request(&history);

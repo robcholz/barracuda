@@ -189,9 +189,10 @@ memory, which on devices lives in PSRAM. It logs `ordinary heap high-water: N
 bytes` as the peak grows, and every result line shows the scenario's peak.
 `[memory] heap_high_water_max` fails a scenario whose peak exceeds the budget.
 `run --heap-limit BYTES` instead caps the heap itself, so an allocation beyond
-it aborts the System the way a device runs out of memory. Host-only
-allocations (the I/O reactor, logger, and TUN driver) are counted too, so the
-host figure is an upper bound on the device's.
+it aborts the System the way a device runs out of memory. The virtual
+hardware models are host-only and are not counted. The host's I/O reactor,
+logger, and TUN driver are, so the host figure is an upper bound on the
+device's.
 
 ### Scripted, recorded, and none
 

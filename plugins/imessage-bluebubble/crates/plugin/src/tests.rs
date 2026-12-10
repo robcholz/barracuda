@@ -28,8 +28,8 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 
 use barracuda_http_plugin::HttpPlugin;
 use barracuda_imessage_gateway_plugin::{
-    ChannelError, ChannelFuture, ChannelMode, IMessageGatewayPlugin, MessageChannel, Operation,
-    ReceiveState, SendMessageRequest, SendReceipt, PAIRED_REPLY,
+    ChannelError, ChannelFuture, IMessageGatewayPlugin, MessageChannel, Operation, ReceiveState,
+    SendMessageRequest, SendReceipt, PAIRED_REPLY,
 };
 use barracuda_platform::{Entropy, EntropyUnavailable};
 use barracuda_platform_test::{
@@ -50,7 +50,7 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::channel::CONFIGURATION_STORAGE_KEY;
-use crate::state::{CURSOR_STORAGE_KEY, HOOK_STORAGE_KEY};
+use crate::state::CURSOR_STORAGE_KEY;
 use crate::webhook::{Delivery, WEBHOOK_BODY_MAX};
 
 const TIMING: ReceiveTiming = ReceiveTiming {
@@ -1207,12 +1207,12 @@ rusty_fork_test! {
     }
 }
 
-struct LegacyAndEndpoints;
+struct Endpoints;
 
-impl Scenario for LegacyAndEndpoints {
+impl Scenario for Endpoints {
     fn run<S: PluginStorage>(self, h: Harness<S>) -> Steps {
         Box::pin(async move {
-            let loaded = h.load();
+            let _loaded = h.load();
             assert_eq!(
                 h.status().await,
                 r#"{"configured":false,"mode":"send_receive","receive":{"state":"idle"},"owners":{"count":0},"webhook":{"lost":0,"skipped":0}}"#
@@ -1226,43 +1226,14 @@ impl Scenario for LegacyAndEndpoints {
                 h.owners().await,
                 (409, r#"{"error":"not_configured"}"#.into())
             );
-            drop(loaded);
-
-            // A configuration stored before modes existed becomes `send`.
-            store_configuration(&h.storage, None, &[]).await;
-            h.storage
-                .delete(MODE_STORAGE_KEY)
-                .await
-                .expect("forget mode");
-            let loaded = h.load();
-            let channel = &loaded.channel;
-            let (status, body) = h.owners().await;
-            assert_eq!(status, 200);
-            assert!(
-                body.starts_with(r#"{"owners":[],"pairing":{"code":""#),
-                "{body}"
-            );
-            assert_eq!(channel.mode(), ChannelMode::Send);
-            assert!(is_registered(&h.gateway));
-            assert!(!channel.receive().is_enabled());
-            assert_eq!(
-                h.status().await,
-                r#"{"configured":true,"mode":"send","owners":{"count":0}}"#
-            );
-            assert!(h
-                .storage
-                .get_bytes(HOOK_STORAGE_KEY)
-                .await
-                .expect("read")
-                .is_none());
         })
     }
 }
 
 rusty_fork_test! {
     #[test]
-    fn legacy_configurations_send_only_and_endpoints_answer_json() {
-        run(LegacyAndEndpoints);
+    fn endpoints_answer_json() {
+        run(Endpoints);
     }
 }
 

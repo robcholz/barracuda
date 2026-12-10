@@ -398,11 +398,8 @@ impl<Storage: PluginStorage> ChannelConfiguration<Storage> {
     ) -> PluginResult<Self> {
         let config = load_configuration(&storage).await?;
         // WeChat has no send-only mode: iLink sends need the inbound
-        // `context_token`, so configurations stored before modes receive.
-        let mode = match gateway
-            .load_mode(&storage, config.is_some(), ChannelMode::SendReceive)
-            .await?
-        {
+        // `context_token`, so a stored `send` receives.
+        let mode = match gateway.load_mode(&storage).await? {
             ChannelMode::Send => ChannelMode::SendReceive,
             mode => mode,
         };

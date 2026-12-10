@@ -29,3 +29,6 @@ that are off; `workflow_switch` turns one on or off without unloading it.
 `workflow_actions` exposes the address and static request/response schemas of
 every currently registered Workflow Action. The Agent uses that catalog to
 construct valid Workflow DSL documents before calling `workflow_load`.
+`workflow_load` takes one Workflow as a JSON document string,
+`{"workflow": "<document>"}`, and rejects an array, a catalog, or more than one
+document. `workflow_unload` takes one Workflow ID, `{"id": "<id>"}`.

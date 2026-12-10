@@ -42,6 +42,7 @@ fn a_static_rect_links_round_trips_and_holds() {
         DocumentAssets {
             styles: STYLES,
             fonts: &[],
+            system_fonts: &[],
         },
         360.0,
         360.0,
@@ -137,6 +138,7 @@ fn laid_out(program: Program, styles: &[u8], (width, height): (f32, f32)) -> Doc
         DocumentAssets {
             styles,
             fonts: &fonts,
+            system_fonts: &[],
         },
         width,
         height,

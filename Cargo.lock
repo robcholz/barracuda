@@ -444,7 +444,6 @@ dependencies = [
  "barracuda-agent-tool",
  "barracuda-runtime-utils",
  "barracuda-tracing",
- "futures-core",
  "futures-lite",
  "getset",
  "json-validator",
@@ -489,7 +488,6 @@ dependencies = [
  "barracuda-plugin",
  "barracuda-plugin-build",
  "barracuda-time-plugin",
- "barracuda-vfs",
  "barracuda-webserver-plugin",
  "barracuda-workflow-plugin",
  "embassy-executor",
@@ -539,7 +537,6 @@ dependencies = [
  "barracuda-vfs",
  "base64 0.22.1",
  "embassy-time",
- "futures-core",
  "futures-lite",
  "http-client",
  "json-validator",
@@ -631,7 +628,6 @@ dependencies = [
  "barracuda-tracing",
  "futures-core",
  "futures-lite",
- "futures-util",
  "getset",
  "json-validator",
  "portable-atomic",
@@ -753,8 +749,6 @@ dependencies = [
  "embassy-time",
  "futures-lite",
  "log",
- "portable-atomic",
- "portable-atomic-util",
  "serde",
  "serde_json",
 ]
@@ -765,7 +759,6 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "barracuda-lua",
- "barracuda-plugin",
  "barracuda-runtime-utils",
  "barracuda-uikit",
  "barracuda-vfs",
@@ -778,7 +771,6 @@ dependencies = [
  "embassy-futures",
  "embassy-sync 0.7.2",
  "embassy-time",
- "embedded-io-async 0.7.0",
  "futures-lite",
  "futures-util",
  "json-validator",
@@ -968,7 +960,6 @@ dependencies = [
  "barracuda-board-hal",
  "barracuda-board-selection",
  "barracuda-board-tool",
- "barracuda-peripheral",
  "barracuda-peripheral-config",
  "barracuda-platform-config",
  "barracuda-platform-selected",
@@ -1126,7 +1117,6 @@ dependencies = [
  "barracuda-vfs",
  "barracuda-wifi-plugin",
  "futures-lite",
- "log",
  "serde_json",
 ]
 
@@ -2014,6 +2004,13 @@ dependencies = [
  "barracuda-peripheral",
  "embassy-futures",
  "embedded-hal 1.0.0",
+]
+
+[[package]]
+name = "barracuda-host-heap"
+version = "0.1.0"
+dependencies = [
+ "portable-atomic",
 ]
 
 [[package]]
@@ -2987,9 +2984,9 @@ dependencies = [
  "barracuda-board",
  "barracuda-board-config",
  "barracuda-bulk-memory",
+ "barracuda-host-heap",
  "barracuda-platform",
  "barracuda-platform-virtual-io",
- "cap",
  "critical-section",
  "embassy-embedded-hal 0.5.0",
  "embassy-executor",
@@ -3020,12 +3017,12 @@ dependencies = [
  "barracuda-board",
  "barracuda-board-config",
  "barracuda-bulk-memory",
+ "barracuda-host-heap",
  "barracuda-platform",
  "barracuda-platform-macos-network-gateway",
  "barracuda-platform-macos-network-gateway-protocol",
  "barracuda-platform-virtual-io",
  "barracuda-system-image",
- "cap",
  "critical-section",
  "embassy-embedded-hal 0.5.0",
  "embassy-executor",
@@ -3166,6 +3163,7 @@ name = "barracuda-platform-virtual-io"
 version = "0.1.0"
 dependencies = [
  "barracuda-board-hal",
+ "barracuda-host-heap",
  "critical-section",
  "embassy-futures",
  "embassy-time",
@@ -3489,7 +3487,6 @@ name = "barracuda-runtime-utils"
 version = "0.1.0"
 dependencies = [
  "critical-section",
- "event-listener",
  "futures-core",
  "futures-lite",
  "futures-util",
@@ -3740,8 +3737,10 @@ name = "barracuda-system-fonts-plugin"
 version = "0.1.0"
 dependencies = [
  "barracuda-app-manager-plugin",
+ "barracuda-bulk-memory",
  "barracuda-plugin",
  "barracuda-vfs",
+ "embedded-io-async 0.7.0",
  "log",
 ]
 
@@ -3917,16 +3916,13 @@ version = "0.1.0"
 dependencies = [
  "barracuda-board-hal",
  "barracuda-ui-runtime",
- "barracuda-vfs",
  "critical-section",
- "embassy-executor",
  "embassy-futures",
  "embassy-sync 0.7.2",
  "embassy-time",
  "embedded-graphics-core",
  "futures-lite",
  "log",
- "portable-atomic",
  "portable-atomic-util",
 ]
 
@@ -4567,12 +4563,6 @@ checksum = "bb1307f12aa967b5a58416e87b3653360e0fd614a016b6e970db08fecbb1b80d"
 dependencies = [
  "serde_core",
 ]
-
-[[package]]
-name = "cap"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f125eb85b84a24c36b02ed1d22c9dd8632f53b3cde6e4d23512f94021030003"
 
 [[package]]
 name = "cargo-platform"
@@ -6543,7 +6533,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13b66accf52311f30a0db42147dadea9850cb48cd070028831ae5f5d4b856ab"
 dependencies = [
  "concurrent-queue",
- "critical-section",
  "parking",
  "pin-project-lite",
  "portable-atomic",

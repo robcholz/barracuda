@@ -1,13 +1,22 @@
 use barracuda_agent_context::{Band, Block, BlockKind, ChatMessage, Context, ContextItem, Scope};
 use serde_json::Value;
 
+fn session_block() -> BlockKind {
+    BlockKind::Custom {
+        band: Band::Durable,
+        scope: Scope::Session,
+        order: 0,
+        label: "SESSION".into(),
+    }
+}
+
 #[test]
 fn fork_blocks_returns_only_global_and_session_context_in_wire_order() {
     let mut context = Context::new();
     context
         .with(Block::new(BlockKind::RecentContext, "RECENT"))
         .with(Block::new(BlockKind::AgentInstruction, "AGENT"))
-        .with(Block::new(BlockKind::SessionContext, "SESSION"))
+        .with(Block::new(session_block(), "SESSION"))
         .with(Block::new(BlockKind::UserProfile, "USER"));
     let version = context.version();
 
@@ -21,7 +30,7 @@ fn fork_blocks_returns_only_global_and_session_context_in_wire_order() {
         blocks,
         vec![
             (BlockKind::UserProfile, "USER".to_owned()),
-            (BlockKind::SessionContext, "SESSION".to_owned()),
+            (session_block(), "SESSION".to_owned()),
         ]
     );
     assert_eq!(context.version(), version);
@@ -33,13 +42,12 @@ fn blocks_render_in_wire_order_regardless_of_declaration_order() {
     context
         .with(Block::new(BlockKind::RecentContext, "RECENT"))
         .with(Block::new(BlockKind::DeferredTools, "TOOLS"))
-        .with(Block::new(BlockKind::OutputContract, "OUTPUT"))
         .with(Block::new(BlockKind::AgentInstruction, "AGENT"))
         .with(Block::new(BlockKind::ConversationSummary, "SUMMARY"));
 
     assert_eq!(
         system_of(&mut context),
-        "AGENT\n\nSUMMARY\n\nTOOLS\n\nRECENT\n\nOUTPUT"
+        "AGENT\n\nSUMMARY\n\nTOOLS\n\nRECENT"
     );
 }
 
@@ -160,7 +168,7 @@ fn reminder_feeds_the_tail_without_touching_version() {
 fn reminders_render_in_wire_order_and_clear_by_kind() {
     let mut context = Context::new();
     context
-        .with_reminder(BlockKind::OutputContract, Some("output"))
+        .with_reminder(BlockKind::RecentContext, Some("recent"))
         .with_reminder(BlockKind::ToolReminder, Some("tools"))
         .with_reminder(BlockKind::ActiveMode, Some("plan"));
 
@@ -185,7 +193,7 @@ fn reminders_render_in_wire_order_and_clear_by_kind() {
     );
     assert_eq!(
         reminder_content(request.reminders().get(1)).as_deref(),
-        Some("<system-reminder>\noutput\n</system-reminder>")
+        Some("<system-reminder>\nrecent\n</system-reminder>")
     );
 }
 

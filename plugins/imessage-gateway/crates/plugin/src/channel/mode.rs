@@ -29,16 +29,6 @@ impl ChannelMode {
     /// Modes of a channel that cannot send without receiving (WeChat).
     pub const WITHOUT_SEND_ONLY: &'static [Self] = &[Self::Disabled, Self::SendReceive];
 
-    /// Mode of a configuration stored before modes existed: send only,
-    /// today's behaviour. WeChat passes [`Self::SendReceive`] instead.
-    ///
-    /// Usable as `#[serde(default = "ChannelMode::legacy")]` on a mode field
-    /// stored inside a channel's configuration.
-    #[must_use]
-    pub const fn legacy() -> Self {
-        Self::Send
-    }
-
     /// Whether the channel is registered with the Gateway.
     #[must_use]
     pub const fn registers(self) -> bool {
@@ -62,21 +52,14 @@ impl ChannelMode {
     }
 }
 
-/// Reads the stored mode, migrating a channel that has none.
-///
-/// Without a stored mode, a channel that is already `configured` was set up
-/// before modes existed and gets `legacy`; an unconfigured one gets the
-/// default, [`ChannelMode::SendReceive`]. Either way the result is stored, so
-/// a later configuration keeps it. An unreadable stored value is replaced the
-/// same way.
+/// Reads the stored mode. A channel without a readable one gets the default,
+/// [`ChannelMode::SendReceive`], which is stored.
 ///
 /// # Errors
 ///
 /// Returns [`StorageError`] when reading or writing the mode fails.
 pub async fn load_mode<Storage: PluginStorage>(
     storage: &Storage,
-    configured: bool,
-    legacy: ChannelMode,
 ) -> Result<ChannelMode, StorageError> {
     if let Some(bytes) = storage.get_bytes(MODE_STORAGE_KEY).await? {
         match serde_json::from_slice(&bytes) {
@@ -84,11 +67,7 @@ pub async fn load_mode<Storage: PluginStorage>(
             Err(_error) => log::warn!("replacing an unreadable stored channel mode"),
         }
     }
-    let mode = if configured {
-        legacy
-    } else {
-        ChannelMode::default()
-    };
+    let mode = ChannelMode::default();
     store_mode(storage, mode).await?;
     Ok(mode)
 }
@@ -129,17 +108,8 @@ mod tests {
     }
 
     #[test]
-    fn defaults_split_new_and_legacy_configurations() {
+    fn the_default_mode_receives() {
         assert_eq!(ChannelMode::default(), ChannelMode::SendReceive);
-        assert_eq!(ChannelMode::legacy(), ChannelMode::Send);
-
-        #[derive(serde::Deserialize)]
-        struct Stored {
-            #[serde(default = "ChannelMode::legacy")]
-            mode: ChannelMode,
-        }
-        let stored: Stored = serde_json::from_str("{}").expect("old configuration");
-        assert_eq!(stored.mode, ChannelMode::Send);
     }
 
     #[test]

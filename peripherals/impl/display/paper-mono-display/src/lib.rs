@@ -16,8 +16,7 @@
 //!   grays through it, so the face is tracked and the planes are swapped on
 //!   an odd face as M5GFX does.
 //!
-//! Every update redraws the whole panel; M5GFX's differential monochrome
-//! "fastest" mode is not implemented.
+//! Every update redraws the whole panel.
 
 #![no_std]
 
