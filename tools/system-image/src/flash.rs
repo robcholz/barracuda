@@ -126,7 +126,7 @@ fn write_file_partition(
         .filter(|end| *end <= capacity)
         .ok_or_else(|| {
             format!(
-                "selected Board `system` partition at {offset:#x} with size {partition_size} exceeds {capacity}-byte Platform flash"
+                "selected Board `data` partition at {offset:#x} with size {partition_size} exceeds {capacity}-byte Platform flash"
             )
         })?;
     let parent = destination
