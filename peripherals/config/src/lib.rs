@@ -1623,6 +1623,8 @@ struct RenderedAdcConverter {
     channels: Vec<(String, String)>,
 }
 
+const HAL: &str = "::barracuda_platform_selected::__platform::hal";
+
 #[derive(Default)]
 struct RenderState {
     raw_fields: Vec<(String, String)>,
@@ -1638,6 +1640,52 @@ struct RenderState {
     adc_converters: BTreeMap<String, RenderedAdcConverter>,
     rmt_controllers: BTreeMap<String, RenderedRmtController>,
     pwm_controllers: BTreeMap<String, RenderedPwmController>,
+}
+
+impl RenderState {
+    /// Adds one raw binding field of type `ty` named after `name`.
+    fn raw_field(&mut self, name: &str, ty: String) -> Result<String, GenerateError> {
+        let field = checked_identifier(name, &mut self.identifiers)?;
+        self.raw_fields.push((field.clone(), ty));
+        Ok(field)
+    }
+
+    /// Adds the raw binding field that takes the chip pin `pin`.
+    fn pin_field(&mut self, name: &str, pin: &str) -> Result<String, GenerateError> {
+        self.raw_field(name, format!("{HAL}::pin_binding_type!({pin})"))
+    }
+
+    /// Adds the raw binding field that takes the chip controller `controller`.
+    fn controller_field(&mut self, name: &str, controller: &str) -> Result<String, GenerateError> {
+        self.raw_field(
+            name,
+            format!("{HAL}::controller_binding_type!({controller})"),
+        )
+    }
+
+    /// Registers the generated error variant of one fallible binding.
+    fn binding_error(
+        &mut self,
+        peripheral: &ResolvedPeripheral<'_>,
+        role: &str,
+        error: &str,
+    ) -> String {
+        let variant = format!(
+            "{}{}Binding",
+            pascal_identifier(peripheral.name()),
+            pascal_identifier(role)
+        );
+        self.binding_errors
+            .push((variant.clone(), format!("{HAL}::{error}")));
+        variant
+    }
+}
+
+fn unsupported(peripheral: &ResolvedPeripheral<'_>, parameter: impl Into<String>) -> GenerateError {
+    GenerateError::UnsupportedResolvedValue {
+        peripheral: peripheral.name().to_owned(),
+        parameter: parameter.into(),
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1693,12 +1741,9 @@ fn render_generic_hal(
         );
         substitutions.insert(
             String::from("hal.delay.type"),
-            String::from("::barracuda_platform_selected::__platform::hal::PeripheralDelay"),
+            format!("{HAL}::PeripheralDelay"),
         );
-        substitutions.insert(
-            String::from("hal.delay.value"),
-            String::from("::barracuda_platform_selected::__platform::hal::delay()"),
-        );
+        substitutions.insert(String::from("hal.delay.value"), format!("{HAL}::delay()"));
         for (role, schema) in peripheral.implementation().bindings() {
             if let Some(resource) = peripheral.binding(role) {
                 let mut rendered_binding = render_binding(
@@ -1788,13 +1833,9 @@ fn render_generic_hal(
     for (name, pin) in board.exposed_io().pins() {
         validate_hardware_identifier(pin.pin())?;
         let field = checked_identifier(&format!("pin_{name}"), &mut state.identifiers)?;
-        state.raw_fields.push((
-            field,
-            format!(
-                "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                pin.pin()
-            ),
-        ));
+        state
+            .raw_fields
+            .push((field, format!("{HAL}::pin_binding_type!({})", pin.pin())));
     }
 
     let runtime_i2c_controllers = if pin_count == 0 {
@@ -1858,30 +1899,14 @@ fn render_generic_hal(
         .chain(runtime_uart_controllers.iter())
     {
         validate_hardware_identifier(controller)?;
-        let field = checked_identifier(
-            &format!("runtime_controller_{controller}"),
-            &mut state.identifiers,
-        )?;
-        state.raw_fields.push((
-            field,
-            format!(
-                "::barracuda_platform_selected::__platform::hal::controller_binding_type!({controller})"
-            ),
-        ));
+        state.controller_field(&format!("runtime_controller_{controller}"), controller)?;
     }
     for resource in &runtime_adc_controllers {
         validate_hardware_identifier(resource.controller())?;
-        let field = checked_identifier(
+        state.controller_field(
             &format!("runtime_adc_controller_{}", resource.controller()),
-            &mut state.identifiers,
+            resource.controller(),
         )?;
-        state.raw_fields.push((
-            field,
-            format!(
-                "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                resource.controller()
-            ),
-        ));
         for channel in resource.channels() {
             validate_hardware_identifier(channel.channel())?;
             validate_hardware_identifier(channel.pin())?;
@@ -1892,17 +1917,10 @@ fn render_generic_hal(
         // A controller a Board PWM output also uses is built once, before
         // the peripherals, and the pool takes its own timers from it.
         if !state.pwm_controllers.contains_key(resource.controller()) {
-            let field = checked_identifier(
+            state.controller_field(
                 &format!("runtime_pwm_controller_{}", resource.controller()),
-                &mut state.identifiers,
+                resource.controller(),
             )?;
-            state.raw_fields.push((
-                field,
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    resource.controller()
-                ),
-            ));
         }
         for timer in resource.timers() {
             validate_hardware_identifier(timer)?;
@@ -1913,31 +1931,21 @@ fn render_generic_hal(
     }
     for (index, resource) in runtime_i2s_controllers.iter().enumerate() {
         validate_hardware_identifier(resource.controller())?;
-        let field = checked_identifier(
+        state.controller_field(
             &format!("runtime_i2s_controller_{}", resource.controller()),
-            &mut state.identifiers,
+            resource.controller(),
         )?;
-        state.raw_fields.push((
-            field,
-            format!(
-                "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                resource.controller()
-            ),
-        ));
         for dma in resource.dma_channels() {
             validate_hardware_identifier(dma)?;
             let field =
                 checked_identifier(&format!("runtime_i2s_dma_{dma}"), &mut state.identifiers)?;
-            state.raw_fields.push((
-                field,
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({dma})"
-                ),
-            ));
+            state
+                .raw_fields
+                .push((field, format!("{HAL}::controller_binding_type!({dma})")));
         }
         state.binding_errors.push((
             format!("RuntimeI2s{index}"),
-            String::from("::barracuda_platform_selected::__platform::hal::RuntimeI2sResourceError"),
+            format!("{HAL}::RuntimeI2sResourceError"),
         ));
     }
 
@@ -2045,7 +2053,7 @@ fn render_generic_hal(
     }
 
     source.push_str(&format!(
-        "pub type GeneratedExposedIo = ::barracuda_platform_selected::__platform::hal::RuntimeIo<{pin_count}, {}, {}, {}, {}, {}, {}>;\n\n",
+        "pub type GeneratedExposedIo = {HAL}::RuntimeIo<{pin_count}, {}, {}, {}, {}, {}, {}>;\n\n",
         runtime_i2c_controllers.len(),
         runtime_spi_controllers.len(),
         runtime_uart_controllers.len(),
@@ -2082,7 +2090,7 @@ fn render_generic_hal(
     );
     for bus in state.i2c_buses.values() {
         source.push_str(&format!(
-            "        let {}: &'static ::barracuda_platform_selected::__platform::hal::I2cBusManager = ::barracuda_platform_selected::__platform::hal::i2c_bus_manager!(::barracuda_platform_selected::__platform::hal::i2c_device(bindings.{}, bindings.{}, bindings.{}, {}).map_err(GeneratedBoardError::{})?);\n",
+            "        let {}: &'static {HAL}::I2cBusManager = {HAL}::i2c_bus_manager!({HAL}::i2c_device(bindings.{}, bindings.{}, bindings.{}, {}).map_err(GeneratedBoardError::{})?);\n",
             bus.local,
             bus.controller,
             bus.scl,
@@ -2093,7 +2101,7 @@ fn render_generic_hal(
     }
     for bus in state.spi_buses.values() {
         source.push_str(&format!(
-            "        let {}: &'static ::barracuda_platform_selected::__platform::hal::SpiBusManager = ::barracuda_platform_selected::__platform::hal::spi_bus_manager!({});\n",
+            "        let {}: &'static {HAL}::SpiBusManager = {HAL}::spi_bus_manager!({});\n",
             bus.local, bus.constructor,
         ));
     }
@@ -2101,29 +2109,29 @@ fn render_generic_hal(
     // built, so the converter knows each channel's attenuation.
     for converter in state.adc_converters.values() {
         source.push_str(&format!(
-            "        let mut {} = ::barracuda_platform_selected::__platform::hal::analog_config::<::barracuda_platform_selected::__platform::hal::controller_binding_type!({})>();\n",
+            "        let mut {} = {HAL}::analog_config::<{HAL}::controller_binding_type!({})>();\n",
             converter.config, converter.controller_token,
         ));
         for (channel, pin) in &converter.channels {
             source.push_str(&format!(
-                "        let {channel} = ::barracuda_platform_selected::__platform::hal::analog_channel(&mut {}, bindings.{pin});\n",
+                "        let {channel} = {HAL}::analog_channel(&mut {}, bindings.{pin});\n",
                 converter.config,
             ));
         }
         source.push_str(&format!(
-            "        let {} = ::barracuda_platform_selected::__platform::hal::analog_converter!({}, bindings.{}, {});\n",
+            "        let {} = {HAL}::analog_converter!({}, bindings.{}, {});\n",
             converter.local, converter.controller_token, converter.controller, converter.config,
         ));
     }
     for rmt in state.rmt_controllers.values() {
         source.push_str(&format!(
-            "        let {} = ::barracuda_platform_selected::__platform::hal::rmt_controller(bindings.{}).map_err(GeneratedBoardError::{})?;\n",
+            "        let {} = {HAL}::rmt_controller(bindings.{}).map_err(GeneratedBoardError::{})?;\n",
             rmt.local, rmt.controller, rmt.error_variant,
         ));
     }
     for pwm in state.pwm_controllers.values() {
         source.push_str(&format!(
-            "        let {}: ::barracuda_platform_selected::__platform::hal::PwmController = ::barracuda_platform_selected::__platform::hal::pwm_controller!(bindings.{});\n",
+            "        let {}: {HAL}::PwmController = {HAL}::pwm_controller!(bindings.{});\n",
             pwm.local, pwm.controller,
         ));
     }
@@ -2132,7 +2140,7 @@ fn render_generic_hal(
         // any implementation starts talking to its bus.
         for peripheral in &rendered {
             source.push_str(&format!(
-                "        ::barracuda_platform_selected::__platform::hal::declare_peripheral(&{});\n",
+                "        {HAL}::declare_peripheral(&{});\n",
                 peripheral.declaration
             ));
         }
@@ -2165,39 +2173,39 @@ fn render_generic_hal(
     for (name, _) in board.exposed_io().pins() {
         let field = rust_identifier(&format!("pin_{name}"));
         source.push_str(&format!(
-            "            ({name:?}, ::barracuda_platform_selected::__platform::hal::runtime_pin(bindings.{field})),\n"
+            "            ({name:?}, {HAL}::runtime_pin(bindings.{field})),\n"
         ));
     }
     source.push_str("        ], [\n");
     for controller in &runtime_i2c_controllers {
         let field = rust_identifier(&format!("runtime_controller_{controller}"));
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_i2c_controller(bindings.{field}),\n"
+            "            {HAL}::runtime_i2c_controller(bindings.{field}),\n"
         ));
     }
     source.push_str("        ], [\n");
     for controller in &runtime_spi_controllers {
         let field = rust_identifier(&format!("runtime_controller_{controller}"));
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_spi_controller(bindings.{field}),\n"
+            "            {HAL}::runtime_spi_controller(bindings.{field}),\n"
         ));
     }
     source.push_str("        ], [\n");
     for controller in &runtime_uart_controllers {
         let field = rust_identifier(&format!("runtime_controller_{controller}"));
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_uart_controller(bindings.{field}),\n"
+            "            {HAL}::runtime_uart_controller(bindings.{field}),\n"
         ));
     }
     source.push_str("        ], [\n");
     for resource in &runtime_adc_controllers {
         let field = rust_identifier(&format!("runtime_adc_controller_{}", resource.controller()));
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_adc_resource(bindings.{field}, &[\n"
+            "            {HAL}::runtime_adc_resource(bindings.{field}, &[\n"
         ));
         for channel in resource.channels() {
             source.push_str(&format!(
-                "                ::barracuda_platform_selected::__platform::hal::runtime_adc_channel!({}, {}),\n",
+                "                {HAL}::runtime_adc_channel!({}, {}),\n",
                 channel.channel(),
                 channel.pin(),
             ));
@@ -2209,22 +2217,22 @@ fn render_generic_hal(
         let controller = match state.pwm_controllers.get(resource.controller()) {
             Some(shared) => shared.local.clone(),
             None => format!(
-                "::barracuda_platform_selected::__platform::hal::pwm_controller!(bindings.{})",
+                "{HAL}::pwm_controller!(bindings.{})",
                 rust_identifier(&format!("runtime_pwm_controller_{}", resource.controller()))
             ),
         };
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_pwm_resource({controller}, &[\n"
+            "            {HAL}::runtime_pwm_resource({controller}, &[\n"
         ));
         for timer in resource.timers() {
             source.push_str(&format!(
-                "                ::barracuda_platform_selected::__platform::hal::runtime_pwm_timer!({timer}),\n"
+                "                {HAL}::runtime_pwm_timer!({timer}),\n"
             ));
         }
         source.push_str("            ], &[\n");
         for channel in resource.channels() {
             source.push_str(&format!(
-                "                ::barracuda_platform_selected::__platform::hal::runtime_pwm_channel!({channel}),\n"
+                "                {HAL}::runtime_pwm_channel!({channel}),\n"
             ));
         }
         source.push_str("            ]),\n");
@@ -2234,16 +2242,16 @@ fn render_generic_hal(
         let controller_field =
             rust_identifier(&format!("runtime_i2s_controller_{}", resource.controller()));
         source.push_str(&format!(
-            "            ::barracuda_platform_selected::__platform::hal::runtime_i2s_resource(bindings.{controller_field}, [\n"
+            "            {HAL}::runtime_i2s_resource(bindings.{controller_field}, [\n"
         ));
         for dma in resource.dma_channels() {
             let field = rust_identifier(&format!("runtime_i2s_dma_{dma}"));
             source.push_str(&format!(
-                "                ::barracuda_platform_selected::__platform::hal::runtime_i2s_dma(bindings.{field}),\n"
+                "                {HAL}::runtime_i2s_dma(bindings.{field}),\n"
             ));
         }
         source.push_str(&format!(
-            "            ], ::barracuda_platform_selected::__platform::hal::runtime_i2s_dma_buffers!({}).map_err(GeneratedBoardError::RuntimeI2s{index})?),\n",
+            "            ], {HAL}::runtime_i2s_dma_buffers!({}).map_err(GeneratedBoardError::RuntimeI2s{index})?),\n",
             resource.dma_buffer_bytes(),
         ));
     }
@@ -2367,7 +2375,7 @@ fn render_declaration(
         parameters.push(format!("({name:?}, {value:?})"));
     }
     Ok(format!(
-        "::barracuda_platform_selected::__platform::hal::PeripheralDeclaration {{ name: {:?}, implementation: {:?}, bindings: &[{}], parameters: &[{}] }}",
+        "{HAL}::PeripheralDeclaration {{ name: {:?}, implementation: {:?}, bindings: &[{}], parameters: &[{}] }}",
         peripheral.name(),
         peripheral.implementation().id(),
         bindings.join(", "),
@@ -2381,21 +2389,11 @@ fn optional_binding_type(
     kind: BindingKind,
 ) -> Result<String, GenerateError> {
     match kind {
-        BindingKind::DigitalOutput => Ok(String::from(
-            "::barracuda_platform_selected::__platform::hal::DigitalOutput",
-        )),
-        BindingKind::DigitalInput => Ok(String::from(
-            "::barracuda_platform_selected::__platform::hal::DigitalInput",
-        )),
-        BindingKind::Gpio => Ok(String::from(
-            "::barracuda_platform_selected::__platform::hal::ConfigurablePin",
-        )),
-        BindingKind::I2cDevice => Ok(String::from(
-            "::barracuda_platform_selected::__platform::hal::I2cDevice",
-        )),
-        BindingKind::RmtInput => Ok(String::from(
-            "::barracuda_platform_selected::__platform::hal::PulseInputChannel",
-        )),
+        BindingKind::DigitalOutput => Ok(format!("{HAL}::DigitalOutput")),
+        BindingKind::DigitalInput => Ok(format!("{HAL}::DigitalInput")),
+        BindingKind::Gpio => Ok(format!("{HAL}::ConfigurablePin")),
+        BindingKind::I2cDevice => Ok(format!("{HAL}::I2cDevice")),
+        BindingKind::RmtInput => Ok(format!("{HAL}::PulseInputChannel")),
         _ => Err(GenerateError::UnsupportedBindingKind {
             implementation: peripheral.implementation().id().to_owned(),
             binding: role.to_owned(),
@@ -2416,52 +2414,34 @@ fn render_binding(
     match schema.kind() {
         BindingKind::DigitalInput | BindingKind::DigitalOutput | BindingKind::Gpio => {
             validate_hardware_identifier(resource)?;
-            let field = checked_identifier(
-                &format!("{}_{}", peripheral.name(), role),
-                &mut state.identifiers,
-            )?;
-            state.raw_fields.push((
-                field.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::pin_binding_type!({resource})"
-                ),
-            ));
+            let field = state.pin_field(&format!("{}_{}", peripheral.name(), role), resource)?;
             if schema.kind() == BindingKind::Gpio {
                 Ok((
-                    String::from("::barracuda_platform_selected::__platform::hal::ConfigurablePin"),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::configurable_pin(bindings.{field})"
-                    ),
+                    format!("{HAL}::ConfigurablePin"),
+                    format!("{HAL}::configurable_pin(bindings.{field})"),
                 ))
             } else if schema.kind() == BindingKind::DigitalInput {
                 Ok((
-                    String::from("::barracuda_platform_selected::__platform::hal::DigitalInput"),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::digital_input(bindings.{field})"
-                    ),
+                    format!("{HAL}::DigitalInput"),
+                    format!("{HAL}::digital_input(bindings.{field})"),
                 ))
             } else {
                 let initial = resolved_initial_level(peripheral, role, schema)?;
                 Ok((
-                    String::from("::barracuda_platform_selected::__platform::hal::DigitalOutput"),
+                    format!("{HAL}::DigitalOutput"),
                     format!(
-                        "::barracuda_platform_selected::__platform::hal::digital_output(bindings.{field}, ::barracuda_board_hal::DigitalLevel::{initial})"
+                        "{HAL}::digital_output(bindings.{field}, ::barracuda_board_hal::DigitalLevel::{initial})"
                     ),
                 ))
             }
         }
         BindingKind::SpiDevice => {
-            let spi = board.peripheral_io().spi_device(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let spi = board
+                .peripheral_io()
+                .spi_device(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             if spi.mosi().is_none() && spi.miso().is_none() {
-                return Err(GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role}.mosi-or-miso"),
-                });
+                return Err(unsupported(peripheral, format!("{role}.mosi-or-miso")));
             }
             for identifier in [
                 Some(spi.peripheral()),
@@ -2480,76 +2460,33 @@ fn render_binding(
                 return render_shared_spi_device(peripheral, role, spi, &prefix, state);
             }
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let sck = checked_identifier(&format!("{prefix}_sck"), &mut state.identifiers)?;
+                state.controller_field(&format!("{prefix}_controller"), spi.peripheral())?;
+            let sck = state.pin_field(&format!("{prefix}_sck"), spi.sck())?;
             let chip_select =
-                checked_identifier(&format!("{prefix}_chip_select"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        spi.peripheral()
-                    ),
-                ),
-                (
-                    sck.clone(),
-                    format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", spi.sck()),
-                ),
-                (
-                    chip_select.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        spi.chip_select()
-                    ),
-                ),
-            ]);
+                state.pin_field(&format!("{prefix}_chip_select"), spi.chip_select())?;
             let mosi_field = spi
                 .mosi()
                 .map(|mosi| {
-                    let field =
-                        checked_identifier(&format!("{prefix}_mosi"), &mut state.identifiers)?;
-                    state.raw_fields.push((
-                        field.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({mosi})"),
-                    ));
+                    let field = state.pin_field(&format!("{prefix}_mosi"), mosi)?;
                     Ok(field)
                 })
                 .transpose()?;
             let miso_field = spi
                 .miso()
                 .map(|miso| {
-                    let field =
-                        checked_identifier(&format!("{prefix}_miso"), &mut state.identifiers)?;
-                    state.raw_fields.push((
-                        field.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({miso})"),
-                    ));
+                    let field = state.pin_field(&format!("{prefix}_miso"), miso)?;
                     Ok(field)
                 })
                 .transpose()?;
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::SpiConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "SpiConfigError");
             if spi.three_wire() {
                 let (Some(data), None) = (mosi_field, miso_field) else {
-                    return Err(GenerateError::UnsupportedResolvedValue {
-                        peripheral: peripheral.name().to_owned(),
-                        parameter: format!("{role}.three-wire"),
-                    });
+                    return Err(unsupported(peripheral, format!("{role}.three-wire")));
                 };
                 return Ok((
-                    String::from(
-                        "::barracuda_platform_selected::__platform::hal::ThreeWireSpiDevice",
-                    ),
+                    format!("{HAL}::ThreeWireSpiDevice"),
                     format!(
-                        "::barracuda_platform_selected::__platform::hal::spi_device_three_wire(bindings.{controller}, bindings.{sck}, bindings.{data}, bindings.{chip_select}, {}, {}).map_err(GeneratedBoardError::{variant})?",
+                        "{HAL}::spi_device_three_wire(bindings.{controller}, bindings.{sck}, bindings.{data}, bindings.{chip_select}, {}, {}).map_err(GeneratedBoardError::{variant})?",
                         spi.frequency_hz(),
                         spi.read_frequency_hz()
                     ),
@@ -2557,37 +2494,28 @@ fn render_binding(
             }
             let value = match (mosi_field, miso_field) {
                 (Some(mosi), Some(miso)) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_device_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_device_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (Some(mosi), None) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_device(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_device(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (None, Some(miso)) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_device_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_device_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (None, None) => {
-                    return Err(GenerateError::UnsupportedResolvedValue {
-                        peripheral: peripheral.name().to_owned(),
-                        parameter: format!("{role}.mosi-or-miso"),
-                    });
+                    return Err(unsupported(peripheral, format!("{role}.mosi-or-miso")));
                 }
             };
-            Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::SpiDevice"),
-                value,
-            ))
+            Ok((format!("{HAL}::SpiDevice"), value))
         }
         BindingKind::QuadSpiDevice => {
             let spi = board
                 .peripheral_io()
                 .quad_spi_device(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             for identifier in [spi.peripheral(), spi.sck(), spi.chip_select()]
                 .into_iter()
                 .chain(spi.data().iter().map(String::as_str))
@@ -2596,58 +2524,20 @@ fn render_binding(
             }
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let sck = checked_identifier(&format!("{prefix}_sck"), &mut state.identifiers)?;
+                state.controller_field(&format!("{prefix}_controller"), spi.peripheral())?;
+            let sck = state.pin_field(&format!("{prefix}_sck"), spi.sck())?;
             let chip_select =
-                checked_identifier(&format!("{prefix}_chip_select"), &mut state.identifiers)?;
+                state.pin_field(&format!("{prefix}_chip_select"), spi.chip_select())?;
             let mut data_fields = Vec::new();
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        spi.peripheral()
-                    ),
-                ),
-                (
-                    sck.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        spi.sck()
-                    ),
-                ),
-                (
-                    chip_select.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        spi.chip_select()
-                    ),
-                ),
-            ]);
             for (index, pin) in spi.data().iter().enumerate() {
-                let field =
-                    checked_identifier(&format!("{prefix}_d{index}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_d{index}"), pin)?;
                 data_fields.push(field);
             }
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::QuadSpiConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "QuadSpiConfigError");
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::QuadSpiDevice"),
+                format!("{HAL}::QuadSpiDevice"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::quad_spi_device(bindings.{controller}, bindings.{sck}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::quad_spi_device(bindings.{controller}, bindings.{sck}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{chip_select}, {}).map_err(GeneratedBoardError::{variant})?",
                     data_fields[0],
                     data_fields[1],
                     data_fields[2],
@@ -2657,12 +2547,10 @@ fn render_binding(
             ))
         }
         BindingKind::SpiBus => {
-            let spi = board.peripheral_io().spi_bus(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let spi = board
+                .peripheral_io()
+                .spi_bus(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             for identifier in [
                 Some(spi.peripheral()),
                 Some(spi.sck()),
@@ -2676,69 +2564,47 @@ fn render_binding(
             }
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let sck = checked_identifier(&format!("{prefix}_sck"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!("::barracuda_platform_selected::__platform::hal::controller_binding_type!({})", spi.peripheral()),
-                ),
-                (
-                    sck.clone(),
-                    format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", spi.sck()),
-                ),
-            ]);
-            let mosi = spi.mosi().map(|pin| {
-                let field = checked_identifier(&format!("{prefix}_mosi"), &mut state.identifiers)?;
-                state.raw_fields.push((field.clone(), format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})")));
-                Ok(field)
-            }).transpose()?;
-            let miso = spi.miso().map(|pin| {
-                let field = checked_identifier(&format!("{prefix}_miso"), &mut state.identifiers)?;
-                state.raw_fields.push((field.clone(), format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})")));
-                Ok(field)
-            }).transpose()?;
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::SpiConfigError"),
-            ));
+                state.controller_field(&format!("{prefix}_controller"), spi.peripheral())?;
+            let sck = state.pin_field(&format!("{prefix}_sck"), spi.sck())?;
+            let mosi = spi
+                .mosi()
+                .map(|pin| {
+                    let field = state.pin_field(&format!("{prefix}_mosi"), pin)?;
+                    Ok(field)
+                })
+                .transpose()?;
+            let miso = spi
+                .miso()
+                .map(|pin| {
+                    let field = state.pin_field(&format!("{prefix}_miso"), pin)?;
+                    Ok(field)
+                })
+                .transpose()?;
+            let variant = state.binding_error(peripheral, role, "SpiConfigError");
             let value = match (mosi, miso) {
                 (Some(mosi), Some(miso)) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_bus_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_bus_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (Some(mosi), None) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_bus(bindings.{controller}, bindings.{sck}, bindings.{mosi}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_bus(bindings.{controller}, bindings.{sck}, bindings.{mosi}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (None, Some(miso)) => format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_bus_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_bus_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
                     spi.frequency_hz()
                 ),
                 (None, None) => {
-                    return Err(GenerateError::UnsupportedResolvedValue {
-                        peripheral: peripheral.name().to_owned(),
-                        parameter: format!("{role}.mosi-or-miso"),
-                    });
+                    return Err(unsupported(peripheral, format!("{role}.mosi-or-miso")));
                 }
             };
-            Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::SpiBus"),
-                value,
-            ))
+            Ok((format!("{HAL}::SpiBus"), value))
         }
         BindingKind::SpiOutput => {
-            let output = board.peripheral_io().spi_output(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let output = board
+                .peripheral_io()
+                .spi_output(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(output.data())?;
             let controller = runtime_spi_controllers
                 .iter()
@@ -2756,37 +2622,27 @@ fn render_binding(
             state.raw_fields.extend([
                 (
                     controller_field.clone(),
-                    format!("::barracuda_platform_selected::__platform::hal::controller_binding_type!({controller})"),
+                    format!("{HAL}::controller_binding_type!({controller})"),
                 ),
                 (
                     data_field.clone(),
-                    format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", output.data()),
+                    format!("{HAL}::pin_binding_type!({})", output.data()),
                 ),
             ]);
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::SpiConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "SpiConfigError");
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::SpiBus"),
+                format!("{HAL}::SpiBus"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::spi_output(bindings.{controller_field}, bindings.{data_field}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::spi_output(bindings.{controller_field}, bindings.{data_field}, {}).map_err(GeneratedBoardError::{variant})?",
                     output.frequency_hz()
                 ),
             ))
         }
         BindingKind::I2cDevice => {
-            let i2c = board.peripheral_io().i2c_device(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let i2c = board
+                .peripheral_io()
+                .i2c_device(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             for identifier in [i2c.peripheral(), i2c.scl(), i2c.sda()] {
                 validate_hardware_identifier(identifier)?;
             }
@@ -2794,31 +2650,13 @@ fn render_binding(
                 let prefix = format!("shared_i2c_{resource}");
                 let local = checked_identifier(&prefix, &mut state.identifiers)?;
                 let controller =
-                    checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-                let scl = checked_identifier(&format!("{prefix}_scl"), &mut state.identifiers)?;
-                let sda = checked_identifier(&format!("{prefix}_sda"), &mut state.identifiers)?;
-                state.raw_fields.extend([
-                    (
-                        controller.clone(),
-                        format!(
-                            "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                            i2c.peripheral()
-                        ),
-                    ),
-                    (
-                        scl.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", i2c.scl()),
-                    ),
-                    (
-                        sda.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", i2c.sda()),
-                    ),
-                ]);
+                    state.controller_field(&format!("{prefix}_controller"), i2c.peripheral())?;
+                let scl = state.pin_field(&format!("{prefix}_scl"), i2c.scl())?;
+                let sda = state.pin_field(&format!("{prefix}_sda"), i2c.sda())?;
                 let error_variant = format!("{}Binding", pascal_identifier(&prefix));
-                state.binding_errors.push((
-                    error_variant.clone(),
-                    String::from("::barracuda_platform_selected::__platform::hal::I2cConfigError"),
-                ));
+                state
+                    .binding_errors
+                    .push((error_variant.clone(), format!("{HAL}::I2cConfigError")));
                 state.i2c_buses.insert(
                     resource.to_owned(),
                     RenderedI2cBus {
@@ -2831,80 +2669,41 @@ fn render_binding(
                     },
                 );
             }
-            let bus = state.i2c_buses.get(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let bus = state
+                .i2c_buses
+                .get(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::I2cDevice"),
+                format!("{HAL}::I2cDevice"),
                 format!("{}.device()", bus.local),
             ))
         }
         BindingKind::DsiHost => {
-            let host = board.peripheral_io().dsi_host(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let host = board
+                .peripheral_io()
+                .dsi_host(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(host.peripheral())?;
             validate_hardware_identifier(host.dma())?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let dma = checked_identifier(&format!("{prefix}_dma"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        host.peripheral()
-                    ),
-                ),
-                (
-                    dma.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        host.dma()
-                    ),
-                ),
-            ]);
+                state.controller_field(&format!("{prefix}_controller"), host.peripheral())?;
+            let dma = state.controller_field(&format!("{prefix}_dma"), host.dma())?;
             // The backlight is a chip pin, or absent when another chip on the
             // Board drives it.
             let backlight = match host.backlight() {
-                None => String::from(
-                    "::barracuda_platform_selected::__platform::hal::dsi_backlight_none()",
-                ),
+                None => format!("{HAL}::dsi_backlight_none()"),
                 Some(pin) => {
                     validate_hardware_identifier(pin)?;
-                    let field =
-                        checked_identifier(&format!("{prefix}_backlight"), &mut state.identifiers)?;
-                    state.raw_fields.push((
-                        field.clone(),
-                        format!(
-                            "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                        ),
-                    ));
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::dsi_backlight_pin(bindings.{field})"
-                    )
+                    let field = state.pin_field(&format!("{prefix}_backlight"), pin)?;
+                    format!("{HAL}::dsi_backlight_pin(bindings.{field})")
                 }
             };
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::DsiConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "DsiConfigError");
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::DsiHost"),
+                format!("{HAL}::DsiHost"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::dsi_host(bindings.{controller}, bindings.{dma}, {backlight}, {}, {}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::dsi_host(bindings.{controller}, bindings.{dma}, {backlight}, {}, {}, {}).map_err(GeneratedBoardError::{variant})?",
                     host.data_lanes(),
                     host.phy_power_channel(),
                     host.phy_power_millivolts(),
@@ -2912,21 +2711,16 @@ fn render_binding(
             ))
         }
         BindingKind::MipiCsi => {
-            let host = board.peripheral_io().mipi_csi(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let host = board
+                .peripheral_io()
+                .mipi_csi(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(host.peripheral())?;
             let i2c_resource = host.i2c();
             let i2c = board
                 .peripheral_io()
                 .i2c_device(i2c_resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} I2C binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} I2C binding")))?;
             for identifier in [i2c.peripheral(), i2c.scl(), i2c.sda()] {
                 validate_hardware_identifier(identifier)?;
             }
@@ -2934,31 +2728,13 @@ fn render_binding(
                 let prefix = format!("shared_i2c_{i2c_resource}");
                 let local = checked_identifier(&prefix, &mut state.identifiers)?;
                 let controller =
-                    checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-                let scl = checked_identifier(&format!("{prefix}_scl"), &mut state.identifiers)?;
-                let sda = checked_identifier(&format!("{prefix}_sda"), &mut state.identifiers)?;
-                state.raw_fields.extend([
-                    (
-                        controller.clone(),
-                        format!(
-                            "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                            i2c.peripheral()
-                        ),
-                    ),
-                    (
-                        scl.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", i2c.scl()),
-                    ),
-                    (
-                        sda.clone(),
-                        format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({})", i2c.sda()),
-                    ),
-                ]);
+                    state.controller_field(&format!("{prefix}_controller"), i2c.peripheral())?;
+                let scl = state.pin_field(&format!("{prefix}_scl"), i2c.scl())?;
+                let sda = state.pin_field(&format!("{prefix}_sda"), i2c.sda())?;
                 let error_variant = format!("{}Binding", pascal_identifier(&prefix));
-                state.binding_errors.push((
-                    error_variant.clone(),
-                    String::from("::barracuda_platform_selected::__platform::hal::I2cConfigError"),
-                ));
+                state
+                    .binding_errors
+                    .push((error_variant.clone(), format!("{HAL}::I2cConfigError")));
                 state.i2c_buses.insert(
                     i2c_resource.to_owned(),
                     RenderedI2cBus {
@@ -2974,35 +2750,17 @@ fn render_binding(
             let bus_local = state
                 .i2c_buses
                 .get(i2c_resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} I2C binding"),
-                })?
+                .ok_or_else(|| unsupported(peripheral, format!("{role} I2C binding")))?
                 .local
                 .clone();
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            state.raw_fields.push((
-                controller.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    host.peripheral()
-                ),
-            ));
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::MipiCsiConfigError"),
-            ));
+                state.controller_field(&format!("{prefix}_controller"), host.peripheral())?;
+            let variant = state.binding_error(peripheral, role, "MipiCsiConfigError");
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::MipiCsiHost"),
+                format!("{HAL}::MipiCsiHost"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::mipi_csi_host(bindings.{controller}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::mipi_csi_host(bindings.{controller}, {}).map_err(GeneratedBoardError::{variant})?",
                     bus_local,
                 ),
             ))
@@ -3011,10 +2769,7 @@ fn render_binding(
             let device = board
                 .peripheral_io()
                 .sdmmc_device(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(device.peripheral())?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             // The selected Platform decides what a slot binding is: the SD
@@ -3025,7 +2780,7 @@ fn render_binding(
             state.raw_fields.push((
                 controller.clone(),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::sdmmc_slot_binding_type!({}, {})",
+                    "{HAL}::sdmmc_slot_binding_type!({}, {})",
                     device.peripheral(),
                     device.slot()
                 ),
@@ -3054,48 +2809,27 @@ fn render_binding(
                 }))
             {
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_{name}"), pin)?;
                 pin_fields.push(field);
             }
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::SdmmcConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "SdmmcConfigError");
             let value = match device.bus_width() {
                 1 => format!(
-                    "::barracuda_platform_selected::__platform::hal::sdmmc_device_1bit(bindings.{controller}, bindings.{}, bindings.{}, bindings.{}, {}).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::sdmmc_device_1bit(bindings.{controller}, bindings.{}, bindings.{}, bindings.{}, {}).map_err(GeneratedBoardError::{variant})?",
                     pin_fields[0],
                     pin_fields[1],
                     pin_fields[2],
                     device.frequency_hz(),
                 ),
                 4 => {
-                    let power_channel = device.power_channel().ok_or_else(|| {
-                        GenerateError::UnsupportedResolvedValue {
-                            peripheral: peripheral.name().to_owned(),
-                            parameter: format!("{role}.power-channel"),
-                        }
-                    })?;
+                    let power_channel = device
+                        .power_channel()
+                        .ok_or_else(|| unsupported(peripheral, format!("{role}.power-channel")))?;
                     let power_millivolts = device.power_millivolts().ok_or_else(|| {
-                        GenerateError::UnsupportedResolvedValue {
-                            peripheral: peripheral.name().to_owned(),
-                            parameter: format!("{role}.power-millivolts"),
-                        }
+                        unsupported(peripheral, format!("{role}.power-millivolts"))
                     })?;
                     format!(
-                        "::barracuda_platform_selected::__platform::hal::sdmmc_device(bindings.{controller}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, 4, {power_channel}, {power_millivolts}, {frequency_hz}).map_err(GeneratedBoardError::{variant})?",
+                        "{HAL}::sdmmc_device(bindings.{controller}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, bindings.{}, 4, {power_channel}, {power_millivolts}, {frequency_hz}).map_err(GeneratedBoardError::{variant})?",
                         pin_fields[0],
                         pin_fields[1],
                         pin_fields[2],
@@ -3106,43 +2840,20 @@ fn render_binding(
                     )
                 }
                 _ => {
-                    return Err(GenerateError::UnsupportedResolvedValue {
-                        peripheral: peripheral.name().to_owned(),
-                        parameter: format!("{role}.bus-width"),
-                    });
+                    return Err(unsupported(peripheral, format!("{role}.bus-width")));
                 }
             };
-            Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::SdmmcDevice"),
-                value,
-            ))
+            Ok((format!("{HAL}::SdmmcDevice"), value))
         }
         BindingKind::CameraCapture => {
             let camera = board
                 .peripheral_io()
                 .camera_capture(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let dma = checked_identifier(&format!("{prefix}_dma"), &mut state.identifiers)?;
-            state.raw_fields.push((
-                controller.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    camera.peripheral()
-                ),
-            ));
-            state.raw_fields.push((
-                dma.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    camera.dma()
-                ),
-            ));
+                state.controller_field(&format!("{prefix}_controller"), camera.peripheral())?;
+            let dma = state.controller_field(&format!("{prefix}_dma"), camera.dma())?;
             let mut pins = Vec::new();
             let named = [
                 camera.xclk().map(|xclk| ("xclk", xclk)),
@@ -3152,37 +2863,15 @@ fn render_binding(
             ];
             for (name, pin) in named.into_iter().flatten() {
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_{name}"), pin)?;
                 pins.push(field);
             }
             for (index, pin) in camera.data().iter().enumerate() {
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_d{index}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_d{index}"), pin)?;
                 pins.push(field);
             }
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::CameraConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "CameraConfigError");
             let pin_values = pins
                 .iter()
                 .map(|field| format!("bindings.{field}"))
@@ -3196,9 +2885,9 @@ fn render_binding(
                 None => ("camera_capture_without_master_clock", String::new()),
             };
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::CameraReceiver"),
+                format!("{HAL}::CameraReceiver"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::{constructor}(bindings.{controller}, bindings.{dma}, {pin_values}, {clock}::barracuda_platform_selected::__platform::hal::camera_dma_buffer!({}).map_err(GeneratedBoardError::{variant})?).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::{constructor}(bindings.{controller}, bindings.{dma}, {pin_values}, {clock}{HAL}::camera_dma_buffer!({}).map_err(GeneratedBoardError::{variant})?).map_err(GeneratedBoardError::{variant})?",
                     camera.dma_buffer_bytes()
                 ),
             ))
@@ -3207,23 +2896,13 @@ fn render_binding(
             let output = board
                 .peripheral_io()
                 .parallel_output(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             let prefix = format!("{}_{}", peripheral.name(), role);
+            validate_hardware_identifier(output.peripheral())?;
+            validate_hardware_identifier(output.dma())?;
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let dma = checked_identifier(&format!("{prefix}_dma"), &mut state.identifiers)?;
-            for (field, token) in [(&controller, output.peripheral()), (&dma, output.dma())] {
-                validate_hardware_identifier(token)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({token})"
-                    ),
-                ));
-            }
+                state.controller_field(&format!("{prefix}_controller"), output.peripheral())?;
+            let dma = state.controller_field(&format!("{prefix}_dma"), output.dma())?;
             let mut pins = Vec::new();
             let named = [
                 Some(("wr", output.wr())),
@@ -3242,27 +2921,10 @@ fn render_binding(
                 .chain(data)
             {
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_{name}"), pin)?;
                 pins.push(field);
             }
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from(
-                    "::barracuda_platform_selected::__platform::hal::ParallelOutputConfigError",
-                ),
-            ));
+            let variant = state.binding_error(peripheral, role, "ParallelOutputConfigError");
             let pin_values = pins
                 .iter()
                 .map(|field| format!("bindings.{field}"))
@@ -3276,39 +2938,23 @@ fn render_binding(
                 "parallel_output_data_only"
             };
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::ParallelOutputBus"),
+                format!("{HAL}::ParallelOutputBus"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::{constructor}(bindings.{controller}, bindings.{dma}, {pin_values}, {}, ::barracuda_platform_selected::__platform::hal::parallel_output_dma_buffer!({}).map_err(GeneratedBoardError::{variant})?).map_err(GeneratedBoardError::{variant})?",
+                    "{HAL}::{constructor}(bindings.{controller}, bindings.{dma}, {pin_values}, {}, {HAL}::parallel_output_dma_buffer!({}).map_err(GeneratedBoardError::{variant})?).map_err(GeneratedBoardError::{variant})?",
                     output.frequency_hz(),
                     output.dma_buffer_bytes()
                 ),
             ))
         }
         BindingKind::I2sStream => {
-            let stream = board.peripheral_io().i2s_stream(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let stream = board
+                .peripheral_io()
+                .i2s_stream(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let dma = checked_identifier(&format!("{prefix}_dma"), &mut state.identifiers)?;
-            state.raw_fields.push((
-                controller.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    stream.peripheral()
-                ),
-            ));
-            state.raw_fields.push((
-                dma.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    stream.dma()
-                ),
-            ));
+                state.controller_field(&format!("{prefix}_controller"), stream.peripheral())?;
+            let dma = state.controller_field(&format!("{prefix}_dma"), stream.dma())?;
             let mut pin_fields = Vec::new();
             for (name, pin) in [
                 ("bclk", stream.bclk()),
@@ -3317,45 +2963,32 @@ fn render_binding(
                 ("din", stream.din()),
             ] {
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{prefix}_{name}"), pin)?;
                 pin_fields.push(field);
             }
-            let mclk = stream.mclk().map(|pin| {
-                validate_hardware_identifier(pin)?;
-                let field = checked_identifier(&format!("{prefix}_mclk"), &mut state.identifiers)?;
-                state.raw_fields.push((field.clone(), format!("::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})")));
-                Ok(field)
-            }).transpose()?;
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::I2sConfigError"),
-            ));
+            let mclk = stream
+                .mclk()
+                .map(|pin| {
+                    validate_hardware_identifier(pin)?;
+                    let field = state.pin_field(&format!("{prefix}_mclk"), pin)?;
+                    Ok(field)
+                })
+                .transpose()?;
+            let variant = state.binding_error(peripheral, role, "I2sConfigError");
             let bclk = &pin_fields[0];
             let ws = &pin_fields[1];
             let dout = &pin_fields[2];
             let din = &pin_fields[3];
             let constructor = match mclk {
                 Some(mclk) => format!(
-                    "{{ let (tx_dma, rx_dma) = ::barracuda_platform_selected::__platform::hal::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; ::barracuda_platform_selected::__platform::hal::i2s_stream_with_mclk(bindings.{controller}, bindings.{dma}, bindings.{bclk}, bindings.{ws}, bindings.{dout}, bindings.{din}, bindings.{mclk}, {}, {}, {}, tx_dma, rx_dma) }}",
+                    "{{ let (tx_dma, rx_dma) = {HAL}::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; {HAL}::i2s_stream_with_mclk(bindings.{controller}, bindings.{dma}, bindings.{bclk}, bindings.{ws}, bindings.{dout}, bindings.{din}, bindings.{mclk}, {}, {}, {}, tx_dma, rx_dma) }}",
                     stream.dma_buffer_bytes(),
                     stream.sample_rate_hz(),
                     stream.channels(),
                     stream.bits_per_sample()
                 ),
                 None => format!(
-                    "{{ let (tx_dma, rx_dma) = ::barracuda_platform_selected::__platform::hal::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; ::barracuda_platform_selected::__platform::hal::i2s_stream(bindings.{controller}, bindings.{dma}, bindings.{bclk}, bindings.{ws}, bindings.{dout}, bindings.{din}, {}, {}, {}, tx_dma, rx_dma) }}",
+                    "{{ let (tx_dma, rx_dma) = {HAL}::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; {HAL}::i2s_stream(bindings.{controller}, bindings.{dma}, bindings.{bclk}, bindings.{ws}, bindings.{dout}, bindings.{din}, {}, {}, {}, tx_dma, rx_dma) }}",
                     stream.dma_buffer_bytes(),
                     stream.sample_rate_hz(),
                     stream.channels(),
@@ -3363,7 +2996,7 @@ fn render_binding(
                 ),
             };
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::I2sDevice"),
+                format!("{HAL}::I2sDevice"),
                 format!("{constructor}.map_err(GeneratedBoardError::{variant})?"),
             ))
         }
@@ -3371,10 +3004,7 @@ fn render_binding(
             let touch = board
                 .peripheral_io()
                 .capacitive_touch(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(touch.peripheral())?;
             validate_hardware_identifier(touch.rtc_control())?;
             validate_hardware_identifier(touch.rtc_io())?;
@@ -3383,148 +3013,58 @@ fn render_binding(
             }
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
+                state.controller_field(&format!("{prefix}_controller"), touch.peripheral())?;
             let rtc_control =
-                checked_identifier(&format!("{prefix}_rtc_control"), &mut state.identifiers)?;
-            let rtc_io = checked_identifier(&format!("{prefix}_rtc_io"), &mut state.identifiers)?;
-            let pin0 = checked_identifier(&format!("{prefix}_pin0"), &mut state.identifiers)?;
-            let pin1 = checked_identifier(&format!("{prefix}_pin1"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        touch.peripheral()
-                    ),
-                ),
-                (
-                    rtc_control.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        touch.rtc_control()
-                    ),
-                ),
-                (
-                    rtc_io.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        touch.rtc_io()
-                    ),
-                ),
-                (
-                    pin0.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        touch.pins()[0]
-                    ),
-                ),
-                (
-                    pin1.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        touch.pins()[1]
-                    ),
-                ),
-            ]);
+                state.controller_field(&format!("{prefix}_rtc_control"), touch.rtc_control())?;
+            let rtc_io = state.controller_field(&format!("{prefix}_rtc_io"), touch.rtc_io())?;
+            let pin0 = state.pin_field(&format!("{prefix}_pin0"), &touch.pins()[0])?;
+            let pin1 = state.pin_field(&format!("{prefix}_pin1"), &touch.pins()[1])?;
             Ok((
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::CapacitiveTouchButtons<::barracuda_platform_selected::__platform::hal::pin_binding_type!({}), ::barracuda_platform_selected::__platform::hal::pin_binding_type!({})>",
+                    "{HAL}::CapacitiveTouchButtons<{HAL}::pin_binding_type!({}), {HAL}::pin_binding_type!({})>",
                     touch.pins()[0],
                     touch.pins()[1]
                 ),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::capacitive_touch_buttons(bindings.{controller}, bindings.{rtc_control}, bindings.{rtc_io}, bindings.{pin0}, bindings.{pin1})"
+                    "{HAL}::capacitive_touch_buttons(bindings.{controller}, bindings.{rtc_control}, bindings.{rtc_io}, bindings.{pin0}, bindings.{pin1})"
                 ),
             ))
         }
         BindingKind::Twai => {
-            let controller = board.peripheral_io().twai(resource).ok_or_else(|| {
-                GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                }
-            })?;
+            let controller = board
+                .peripheral_io()
+                .twai(resource)
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(controller.peripheral())?;
             validate_hardware_identifier(controller.tx())?;
             validate_hardware_identifier(controller.rx())?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             let field =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let tx = checked_identifier(&format!("{prefix}_tx"), &mut state.identifiers)?;
-            let rx = checked_identifier(&format!("{prefix}_rx"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        controller.peripheral()
-                    ),
-                ),
-                (
-                    tx.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        controller.tx()
-                    ),
-                ),
-                (
-                    rx.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        controller.rx()
-                    ),
-                ),
-            ]);
+                state.controller_field(&format!("{prefix}_controller"), controller.peripheral())?;
+            let tx = state.pin_field(&format!("{prefix}_tx"), controller.tx())?;
+            let rx = state.pin_field(&format!("{prefix}_rx"), controller.rx())?;
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::TwaiController"),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::twai_controller(bindings.{field}, bindings.{tx}, bindings.{rx})"
-                ),
+                format!("{HAL}::TwaiController"),
+                format!("{HAL}::twai_controller(bindings.{field}, bindings.{tx}, bindings.{rx})"),
             ))
         }
         BindingKind::PulseCounter => {
             let counter = board
                 .peripheral_io()
                 .pulse_counter(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(counter.peripheral())?;
             validate_hardware_identifier(counter.a())?;
             validate_hardware_identifier(counter.b())?;
             let prefix = format!("{}_{}", peripheral.name(), role);
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let a = checked_identifier(&format!("{prefix}_a"), &mut state.identifiers)?;
-            let b = checked_identifier(&format!("{prefix}_b"), &mut state.identifiers)?;
-            state.raw_fields.extend([
-                (
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        counter.peripheral()
-                    ),
-                ),
-                (
-                    a.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        counter.a()
-                    ),
-                ),
-                (
-                    b.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                        counter.b()
-                    ),
-                ),
-            ]);
+                state.controller_field(&format!("{prefix}_controller"), counter.peripheral())?;
+            let a = state.pin_field(&format!("{prefix}_a"), counter.a())?;
+            let b = state.pin_field(&format!("{prefix}_b"), counter.b())?;
             Ok((
-                String::from("::barracuda_platform_selected::__platform::hal::QuadratureCounter"),
+                format!("{HAL}::QuadratureCounter"),
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::quadrature_counter(bindings.{controller}, bindings.{a}, bindings.{b})"
+                    "{HAL}::quadrature_counter(bindings.{controller}, bindings.{a}, bindings.{b})"
                 ),
             ))
         }
@@ -3532,10 +3072,7 @@ fn render_binding(
             let input = board
                 .peripheral_io()
                 .analog_input(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             validate_hardware_identifier(input.peripheral())?;
             validate_hardware_identifier(input.pin())?;
             if !state.adc_converters.contains_key(input.peripheral()) {
@@ -3544,14 +3081,7 @@ fn render_binding(
                 let config =
                     checked_identifier(&format!("{prefix}_config"), &mut state.identifiers)?;
                 let controller =
-                    checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    controller.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                        input.peripheral()
-                    ),
-                ));
+                    state.controller_field(&format!("{prefix}_controller"), input.peripheral())?;
                 state.adc_converters.insert(
                     input.peripheral().to_owned(),
                     RenderedAdcConverter {
@@ -3564,57 +3094,34 @@ fn render_binding(
                 );
             }
             let prefix = format!("{}_{}", peripheral.name(), role);
-            let pin = checked_identifier(&format!("{prefix}_pin"), &mut state.identifiers)?;
+            let pin = state.pin_field(&format!("{prefix}_pin"), input.pin())?;
             let channel =
                 checked_identifier(&format!("analog_channel_{prefix}"), &mut state.identifiers)?;
-            state.raw_fields.push((
-                pin.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                    input.pin()
-                ),
-            ));
             let converter = state
                 .adc_converters
                 .get_mut(input.peripheral())
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             converter.channels.push((channel.clone(), pin));
             Ok((
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::AnalogInputChannel<::barracuda_platform_selected::__platform::hal::controller_binding_type!({}), ::barracuda_platform_selected::__platform::hal::pin_binding_type!({})>",
+                    "{HAL}::AnalogInputChannel<{HAL}::controller_binding_type!({}), {HAL}::pin_binding_type!({})>",
                     input.peripheral(),
                     input.pin()
                 ),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::analog_input({}, {channel})",
-                    converter.local
-                ),
+                format!("{HAL}::analog_input({}, {channel})", converter.local),
             ))
         }
         BindingKind::PdmI2sStream => {
             let stream = board
                 .peripheral_io()
                 .pdm_i2s_stream(resource)
-                .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role} binding"),
-                })?;
+                .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
             let prefix = format!("{}_{}", peripheral.name(), role);
+            validate_hardware_identifier(stream.peripheral())?;
+            validate_hardware_identifier(stream.dma())?;
             let controller =
-                checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-            let dma = checked_identifier(&format!("{prefix}_dma"), &mut state.identifiers)?;
-            for (field, token) in [(&controller, stream.peripheral()), (&dma, stream.dma())] {
-                validate_hardware_identifier(token)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::controller_binding_type!({token})"
-                    ),
-                ));
-            }
+                state.controller_field(&format!("{prefix}_controller"), stream.peripheral())?;
+            let dma = state.controller_field(&format!("{prefix}_dma"), stream.dma())?;
             let mut pins = Vec::new();
             for (name, pin) in [
                 ("clk", Some(stream.clk())),
@@ -3627,39 +3134,22 @@ fn render_binding(
                     continue;
                 };
                 validate_hardware_identifier(pin)?;
-                let field =
-                    checked_identifier(&format!("{prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
-                let erased = format!(
-                    "::barracuda_platform_selected::__platform::hal::runtime_pin(bindings.{field})"
-                );
+                let field = state.pin_field(&format!("{prefix}_{name}"), pin)?;
+                let erased = format!("{HAL}::runtime_pin(bindings.{field})");
                 pins.push(if name == "clk" {
                     erased
                 } else {
                     format!("Some({erased})")
                 });
             }
-            let variant = format!(
-                "{}{}Binding",
-                pascal_identifier(peripheral.name()),
-                pascal_identifier(role)
-            );
-            state.binding_errors.push((
-                variant.clone(),
-                String::from("::barracuda_platform_selected::__platform::hal::I2sConfigError"),
-            ));
+            let variant = state.binding_error(peripheral, role, "I2sConfigError");
             Ok((
                 format!(
-                    "::barracuda_platform_selected::__platform::hal::PdmI2sStream<::barracuda_platform_selected::__platform::hal::controller_binding_type!({})>",
+                    "{HAL}::PdmI2sStream<{HAL}::controller_binding_type!({})>",
                     stream.dma()
                 ),
                 format!(
-                    "{{ let (tx_dma, rx_dma) = ::barracuda_platform_selected::__platform::hal::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; ::barracuda_platform_selected::__platform::hal::pdm_i2s_stream(bindings.{controller}, bindings.{dma}, {}, {}, tx_dma, rx_dma).map_err(GeneratedBoardError::{variant})? }}",
+                    "{{ let (tx_dma, rx_dma) = {HAL}::i2s_dma_buffers!({}).map_err(GeneratedBoardError::{variant})?; {HAL}::pdm_i2s_stream(bindings.{controller}, bindings.{dma}, {}, {}, tx_dma, rx_dma).map_err(GeneratedBoardError::{variant})? }}",
                     stream.dma_buffer_bytes(),
                     pins.join(", "),
                     stream.sample_rate_hz(),
@@ -3689,10 +3179,7 @@ fn render_rmt_channel(
     state: &mut RenderState,
 ) -> Result<(String, String), GenerateError> {
     let output = kind == BindingKind::RmtOutput;
-    let unresolved = || GenerateError::UnsupportedResolvedValue {
-        peripheral: peripheral.name().to_owned(),
-        parameter: format!("{role} binding"),
-    };
+    let unresolved = || unsupported(peripheral, format!("{role} binding"));
     let channel = if output {
         board.peripheral_io().rmt_output(resource)
     } else {
@@ -3705,19 +3192,11 @@ fn render_rmt_channel(
         let prefix = format!("shared_rmt_{}", channel.peripheral());
         let local = checked_identifier(&prefix, &mut state.identifiers)?;
         let controller =
-            checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-        state.raw_fields.push((
-            controller.clone(),
-            format!(
-                "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                channel.peripheral()
-            ),
-        ));
+            state.controller_field(&format!("{prefix}_controller"), channel.peripheral())?;
         let error_variant = format!("{}Controller", pascal_identifier(channel.peripheral()));
-        state.binding_errors.push((
-            error_variant.clone(),
-            String::from("::barracuda_platform_selected::__platform::hal::RmtError"),
-        ));
+        state
+            .binding_errors
+            .push((error_variant.clone(), format!("{HAL}::RmtError")));
         state.rmt_controllers.insert(
             channel.peripheral().to_owned(),
             RenderedRmtController {
@@ -3728,23 +3207,8 @@ fn render_rmt_channel(
         );
     }
     let prefix = format!("{}_{}", peripheral.name(), role);
-    let pin = checked_identifier(&format!("{prefix}_pin"), &mut state.identifiers)?;
-    state.raw_fields.push((
-        pin.clone(),
-        format!(
-            "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-            channel.pin()
-        ),
-    ));
-    let variant = format!(
-        "{}{}Binding",
-        pascal_identifier(peripheral.name()),
-        pascal_identifier(role)
-    );
-    state.binding_errors.push((
-        variant.clone(),
-        String::from("::barracuda_platform_selected::__platform::hal::RmtError"),
-    ));
+    let pin = state.pin_field(&format!("{prefix}_pin"), channel.pin())?;
+    let variant = state.binding_error(peripheral, role, "RmtError");
     let local = state
         .rmt_controllers
         .get(channel.peripheral())
@@ -3756,9 +3220,9 @@ fn render_rmt_channel(
         ("PulseInputChannel", "rmt_input")
     };
     Ok((
-        format!("::barracuda_platform_selected::__platform::hal::{ty}"),
+        format!("{HAL}::{ty}"),
         format!(
-            "::barracuda_platform_selected::__platform::hal::{function}(::barracuda_platform_selected::__platform::hal::rmt_channel!({local}, {}), bindings.{pin}).map_err(GeneratedBoardError::{variant})?",
+            "{HAL}::{function}({HAL}::rmt_channel!({local}, {}), bindings.{pin}).map_err(GeneratedBoardError::{variant})?",
             channel.channel()
         ),
     ))
@@ -3773,10 +3237,7 @@ fn render_pwm_output(
     resource: &str,
     state: &mut RenderState,
 ) -> Result<(String, String), GenerateError> {
-    let unresolved = || GenerateError::UnsupportedResolvedValue {
-        peripheral: peripheral.name().to_owned(),
-        parameter: format!("{role} binding"),
-    };
+    let unresolved = || unsupported(peripheral, format!("{role} binding"));
     let output = board
         .peripheral_io()
         .pwm_output(resource)
@@ -3793,46 +3254,24 @@ fn render_pwm_output(
         let prefix = format!("shared_pwm_{}", output.peripheral());
         let local = checked_identifier(&prefix, &mut state.identifiers)?;
         let controller =
-            checked_identifier(&format!("{prefix}_controller"), &mut state.identifiers)?;
-        state.raw_fields.push((
-            controller.clone(),
-            format!(
-                "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                output.peripheral()
-            ),
-        ));
+            state.controller_field(&format!("{prefix}_controller"), output.peripheral())?;
         state.pwm_controllers.insert(
             output.peripheral().to_owned(),
             RenderedPwmController { local, controller },
         );
     }
     let prefix = format!("{}_{}", peripheral.name(), role);
-    let pin = checked_identifier(&format!("{prefix}_pin"), &mut state.identifiers)?;
-    state.raw_fields.push((
-        pin.clone(),
-        format!(
-            "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-            output.pin()
-        ),
-    ));
-    let variant = format!(
-        "{}{}Binding",
-        pascal_identifier(peripheral.name()),
-        pascal_identifier(role)
-    );
-    state.binding_errors.push((
-        variant.clone(),
-        String::from("::barracuda_platform_selected::__platform::hal::ExposedPwmError"),
-    ));
+    let pin = state.pin_field(&format!("{prefix}_pin"), output.pin())?;
+    let variant = state.binding_error(peripheral, role, "ExposedPwmError");
     let local = state
         .pwm_controllers
         .get(output.peripheral())
         .map(|pwm| pwm.local.clone())
         .ok_or_else(unresolved)?;
     Ok((
-        String::from("::barracuda_platform_selected::__platform::hal::PwmOutput"),
+        format!("{HAL}::PwmOutput"),
         format!(
-            "::barracuda_platform_selected::__platform::hal::pwm_output({local}, ::barracuda_platform_selected::__platform::hal::runtime_pwm_timer!({}), ::barracuda_platform_selected::__platform::hal::runtime_pwm_channel!({}), bindings.{pin}).map_err(GeneratedBoardError::{variant})?",
+            "{HAL}::pwm_output({local}, {HAL}::runtime_pwm_timer!({}), {HAL}::runtime_pwm_channel!({}), bindings.{pin}).map_err(GeneratedBoardError::{variant})?",
             output.timer(),
             output.channel(),
         ),
@@ -3853,34 +3292,11 @@ fn render_shared_spi_device(
         let bus_prefix = format!("shared_spi_{}", spi.peripheral());
         let local = checked_identifier(&bus_prefix, &mut state.identifiers)?;
         let controller =
-            checked_identifier(&format!("{bus_prefix}_controller"), &mut state.identifiers)?;
-        let sck = checked_identifier(&format!("{bus_prefix}_sck"), &mut state.identifiers)?;
-        state.raw_fields.extend([
-            (
-                controller.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::controller_binding_type!({})",
-                    spi.peripheral()
-                ),
-            ),
-            (
-                sck.clone(),
-                format!(
-                    "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-                    spi.sck()
-                ),
-            ),
-        ]);
+            state.controller_field(&format!("{bus_prefix}_controller"), spi.peripheral())?;
+        let sck = state.pin_field(&format!("{bus_prefix}_sck"), spi.sck())?;
         let mut line = |name: &str, pin: Option<&str>| -> Result<Option<String>, GenerateError> {
             pin.map(|pin| {
-                let field =
-                    checked_identifier(&format!("{bus_prefix}_{name}"), &mut state.identifiers)?;
-                state.raw_fields.push((
-                    field.clone(),
-                    format!(
-                        "::barracuda_platform_selected::__platform::hal::pin_binding_type!({pin})"
-                    ),
-                ));
+                let field = state.pin_field(&format!("{bus_prefix}_{name}"), pin)?;
                 Ok(field)
             })
             .transpose()
@@ -3888,30 +3304,26 @@ fn render_shared_spi_device(
         let mosi = line("mosi", spi.mosi())?;
         let miso = line("miso", spi.miso())?;
         let variant = format!("{}Binding", pascal_identifier(&bus_prefix));
-        state.binding_errors.push((
-            variant.clone(),
-            String::from("::barracuda_platform_selected::__platform::hal::SpiConfigError"),
-        ));
+        state
+            .binding_errors
+            .push((variant.clone(), format!("{HAL}::SpiConfigError")));
         // The bus starts at the first device's clock; each device applies its
         // own before its transactions.
         let constructor = match (mosi, miso) {
             (Some(mosi), Some(miso)) => format!(
-                "::barracuda_platform_selected::__platform::hal::spi_bus_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
+                "{HAL}::spi_bus_full_duplex(bindings.{controller}, bindings.{sck}, bindings.{mosi}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
                 spi.frequency_hz()
             ),
             (Some(mosi), None) => format!(
-                "::barracuda_platform_selected::__platform::hal::spi_bus(bindings.{controller}, bindings.{sck}, bindings.{mosi}, {}).map_err(GeneratedBoardError::{variant})?",
+                "{HAL}::spi_bus(bindings.{controller}, bindings.{sck}, bindings.{mosi}, {}).map_err(GeneratedBoardError::{variant})?",
                 spi.frequency_hz()
             ),
             (None, Some(miso)) => format!(
-                "::barracuda_platform_selected::__platform::hal::spi_bus_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
+                "{HAL}::spi_bus_rx_only(bindings.{controller}, bindings.{sck}, bindings.{miso}, {}).map_err(GeneratedBoardError::{variant})?",
                 spi.frequency_hz()
             ),
             (None, None) => {
-                return Err(GenerateError::UnsupportedResolvedValue {
-                    peripheral: peripheral.name().to_owned(),
-                    parameter: format!("{role}.mosi-or-miso"),
-                });
+                return Err(unsupported(peripheral, format!("{role}.mosi-or-miso")));
             }
         };
         state.spi_buses.insert(
@@ -3919,24 +3331,15 @@ fn render_shared_spi_device(
             RenderedSpiBus { local, constructor },
         );
     }
-    let chip_select = checked_identifier(&format!("{prefix}_chip_select"), &mut state.identifiers)?;
-    state.raw_fields.push((
-        chip_select.clone(),
-        format!(
-            "::barracuda_platform_selected::__platform::hal::pin_binding_type!({})",
-            spi.chip_select()
-        ),
-    ));
-    let bus = state.spi_buses.get(spi.peripheral()).ok_or_else(|| {
-        GenerateError::UnsupportedResolvedValue {
-            peripheral: peripheral.name().to_owned(),
-            parameter: format!("{role} binding"),
-        }
-    })?;
+    let chip_select = state.pin_field(&format!("{prefix}_chip_select"), spi.chip_select())?;
+    let bus = state
+        .spi_buses
+        .get(spi.peripheral())
+        .ok_or_else(|| unsupported(peripheral, format!("{role} binding")))?;
     Ok((
-        String::from("::barracuda_platform_selected::__platform::hal::SharedSpiDevice"),
+        format!("{HAL}::SharedSpiDevice"),
         format!(
-            "::barracuda_platform_selected::__platform::hal::shared_spi_device({}, bindings.{chip_select}, {})",
+            "{HAL}::shared_spi_device({}, bindings.{chip_select}, {})",
             bus.local,
             spi.frequency_hz()
         ),
@@ -3955,10 +3358,7 @@ fn resolved_initial_level(
         *mapping
             .values
             .get(value)
-            .ok_or_else(|| GenerateError::UnsupportedResolvedValue {
-                peripheral: peripheral.name().to_owned(),
-                parameter: format!("{role} initial level"),
-            })?
+            .ok_or_else(|| unsupported(peripheral, format!("{role} initial level")))?
     } else {
         return Err(GenerateError::MissingResolvedParameter {
             peripheral: peripheral.name().to_owned(),
@@ -3999,10 +3399,7 @@ fn render_parameter(
             .rust_value(value)
             .map_or_else(|| format!("{value:?}"), str::to_owned)),
         PeripheralParameter::Sequence(_) | PeripheralParameter::Mapping(_) => {
-            Err(GenerateError::UnsupportedResolvedValue {
-                peripheral: peripheral.name().to_owned(),
-                parameter: name.to_owned(),
-            })
+            Err(unsupported(peripheral, name.to_owned()))
         }
     }
 }
