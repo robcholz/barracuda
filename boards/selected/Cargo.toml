@@ -8,6 +8,7 @@ description = "Compile-time selected Barracuda Board HAL"
 barracuda-board.workspace = true
 barracuda-board-hal.workspace = true
 barracuda-board-selection = { path = "../../.barracuda/selection/board" }
+barracuda-peripheral.workspace = true
 barracuda-platform-selected.workspace = true
 embassy-executor.workspace = true
 

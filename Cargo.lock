@@ -960,6 +960,7 @@ dependencies = [
  "barracuda-board-hal",
  "barracuda-board-selection",
  "barracuda-board-tool",
+ "barracuda-peripheral",
  "barracuda-peripheral-config",
  "barracuda-platform-config",
  "barracuda-platform-selected",
