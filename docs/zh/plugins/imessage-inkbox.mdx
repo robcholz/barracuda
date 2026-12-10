@@ -55,7 +55,7 @@ Inkbox 只显示一次 API key。当注册成功但身份查询、存储或 Gate
 `/api/gateway/inkbox/status`、`/api/gateway/inkbox/mode` 和
 `/api/gateway/inkbox/owners` 是共享的状态、模式和所有者端点，由 Gateway 与 `/api/gateway/inkbox` 一起通过一个前缀路由提供
 （`IMessageGateway::serve_channel`）；注册相关的路由是它之下的精确 WebServer 路由。授权账号只有在消息通道配置完成后才通过
-`IMessageGateway::load_owners` 加载（配对码来自 Gateway 持有的平台熵源），游标则由第一个接收 session 加载。`inkbox` 消息通道恰好在已配置且模式为 `send` 或 `send_receive` 时注册到 Gateway。在出现模式之前存储的配置按 `send` 加载。没有 Inkbox 消息通道的设备以 `send_receive` 启动，在这样的设备上完成注册时，会先设置
+`IMessageGateway::load_owners` 加载（配对码来自 Gateway 持有的平台熵源），游标则由第一个接收 session 加载。`inkbox` 消息通道恰好在已配置且模式为 `send` 或 `send_receive` 时注册到 Gateway。没有 Inkbox 消息通道的设备以 `send_receive` 启动，在这样的设备上完成注册时，会先设置
 `send_receive`，再存储注册结果。门户入口的 `GET
 /portal/status` 记录映射自 Gateway 对该消息通道的 `channel_status`（“未配置”、
 “已停用”、“仅发送”、“收发中”、“连接中”、“名额已满”或“连接中断”）。

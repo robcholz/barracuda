@@ -103,8 +103,6 @@ fn observed_kind(kind: &BlockKind) -> ObservedKind {
         BlockKind::AssistantIdentity => ("assistant_identity", None),
         BlockKind::UserProfile => ("user_profile", None),
         BlockKind::GlobalMemory => ("global_memory", None),
-        BlockKind::SessionContext => ("session_context", None),
-        BlockKind::SessionMemory => ("session_memory", None),
         BlockKind::AgentMemory => ("agent_memory", None),
         BlockKind::SkillList => ("skill_list", None),
         BlockKind::ReasoningEffort => ("reasoning_effort", None),
@@ -113,7 +111,6 @@ fn observed_kind(kind: &BlockKind) -> ObservedKind {
         BlockKind::ActiveMode => ("active_mode", None),
         BlockKind::ToolReminder => ("tool_reminder", None),
         BlockKind::RecentContext => ("recent_context", None),
-        BlockKind::OutputContract => ("output_contract", None),
         BlockKind::Custom { label, .. } => ("custom", Some(label.to_string())),
     };
     ObservedKind {
@@ -158,7 +155,7 @@ mod tests {
     fn snapshot_keeps_wire_order_and_raw_channels() -> Result<(), Box<dyn std::error::Error>> {
         let mut context = Context::new();
         context
-            .with(Block::new(BlockKind::OutputContract, "  output  "))
+            .with(Block::new(BlockKind::RecentContext, "  recent  "))
             .with(Block::new(BlockKind::AgentInstruction, " instruction "));
         context.with_reminder(BlockKind::ToolReminder, Some("use one tool"));
         context.rebuild();
@@ -178,10 +175,10 @@ mod tests {
             .and_then(Value::as_str)
             .ok_or_else(|| io::Error::other("missing second block kind"))?;
         assert_eq!(first_kind, "agent_instruction");
-        assert_eq!(second_kind, "output_contract");
+        assert_eq!(second_kind, "recent_context");
         assert_eq!(
             value.pointer("/system/rendered"),
-            Some(&json!("instruction\n\noutput"))
+            Some(&json!("instruction\n\nrecent"))
         );
         assert_eq!(
             value.pointer("/reminders/rendered/0/content"),

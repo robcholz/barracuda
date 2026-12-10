@@ -38,7 +38,7 @@ IMessage Telegram 插件把 Telegram Bot 添加为一个 iMessage Gateway 消息
 - `send`：`telegram` 消息通道注册到 Gateway，只发送；
 - `send_receive`：已注册，并加上接收循环。
 
-新配置的消息通道以 `send_receive` 开始。在出现模式之前存储的配置按 `send` 加载。`telegram` 消息通道恰好在消息通道已配置且模式不是
+新配置的消息通道以 `send_receive` 开始。`telegram` 消息通道恰好在消息通道已配置且模式不是
 `disabled` 时注册到 Gateway；注册保存在端点和任务共享的消息通道状态中。
 
 ## 接收循环

@@ -38,7 +38,7 @@ Gateway 消息通道名为 `qq`。
 回答共享的消息通道状态；`/api/gateway/qq/mode` 和 `/api/gateway/qq/owners` 是共享的模式和所有者端点。Gateway 通过一个前缀路由提供所有这些端点
 （`IMessageGateway::serve_channel`）；插件自己只在 `WebServer` 上注册精确的登录路由。HTTP 请求通过
 `IMessageGateway::http` 发出。授权账号只有在消息通道配置完成后才会加载，gateway session 则由第一个接收 session 加载。`qq` 消息通道恰好在已配置且模式为 `send` 或
-`send_receive` 时注册到 Gateway。在出现模式之前存储的配置按 `send` 加载；新配置以 `send_receive` 开始。扫码绑定 session 等待期间，门户入口的
+`send_receive` 时注册到 Gateway。新配置以 `send_receive` 开始。扫码绑定 session 等待期间，门户入口的
 `GET /portal/status` 记录为“等待扫码”（`attention`），其他时候为 Gateway 对该消息通道的 `channel_status`（“未配置”、“已停用”、
 “仅发送”、“收发中”、“连接中”、“名额已满”或“连接中断”）。见 [HTTP API](/zh/plugins/imessage-qq/http)。
 

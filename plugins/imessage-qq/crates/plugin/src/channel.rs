@@ -66,11 +66,7 @@ pub(crate) fn build_channel<Storage: PluginStorage>(
     timing: ReceiveTiming,
 ) -> PluginResult<Built<Storage>> {
     let config = embassy_futures::block_on(load_configuration(&storage))?;
-    let mode = embassy_futures::block_on(gateway.load_mode(
-        &storage,
-        config.is_some(),
-        ChannelMode::legacy(),
-    ))?;
+    let mode = embassy_futures::block_on(gateway.load_mode(&storage))?;
     let settings = config.map(|config| {
         Rc::new(Settings {
             sender: Rc::new(QQ::new(gateway.http(), config.clone().into())),

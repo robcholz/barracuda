@@ -444,7 +444,6 @@ dependencies = [
  "barracuda-agent-tool",
  "barracuda-runtime-utils",
  "barracuda-tracing",
- "futures-core",
  "futures-lite",
  "getset",
  "json-validator",
@@ -489,7 +488,6 @@ dependencies = [
  "barracuda-plugin",
  "barracuda-plugin-build",
  "barracuda-time-plugin",
- "barracuda-vfs",
  "barracuda-webserver-plugin",
  "barracuda-workflow-plugin",
  "embassy-executor",
@@ -539,7 +537,6 @@ dependencies = [
  "barracuda-vfs",
  "base64 0.22.1",
  "embassy-time",
- "futures-core",
  "futures-lite",
  "http-client",
  "json-validator",
@@ -631,7 +628,6 @@ dependencies = [
  "barracuda-tracing",
  "futures-core",
  "futures-lite",
- "futures-util",
  "getset",
  "json-validator",
  "portable-atomic",
@@ -753,8 +749,6 @@ dependencies = [
  "embassy-time",
  "futures-lite",
  "log",
- "portable-atomic",
- "portable-atomic-util",
  "serde",
  "serde_json",
 ]
@@ -765,7 +759,6 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "barracuda-lua",
- "barracuda-plugin",
  "barracuda-runtime-utils",
  "barracuda-uikit",
  "barracuda-vfs",
@@ -778,7 +771,6 @@ dependencies = [
  "embassy-futures",
  "embassy-sync 0.7.2",
  "embassy-time",
- "embedded-io-async 0.7.0",
  "futures-lite",
  "futures-util",
  "json-validator",
@@ -968,7 +960,6 @@ dependencies = [
  "barracuda-board-hal",
  "barracuda-board-selection",
  "barracuda-board-tool",
- "barracuda-peripheral",
  "barracuda-peripheral-config",
  "barracuda-platform-config",
  "barracuda-platform-selected",
@@ -1126,7 +1117,6 @@ dependencies = [
  "barracuda-vfs",
  "barracuda-wifi-plugin",
  "futures-lite",
- "log",
  "serde_json",
 ]
 
@@ -3497,7 +3487,6 @@ name = "barracuda-runtime-utils"
 version = "0.1.0"
 dependencies = [
  "critical-section",
- "event-listener",
  "futures-core",
  "futures-lite",
  "futures-util",
@@ -3927,16 +3916,13 @@ version = "0.1.0"
 dependencies = [
  "barracuda-board-hal",
  "barracuda-ui-runtime",
- "barracuda-vfs",
  "critical-section",
- "embassy-executor",
  "embassy-futures",
  "embassy-sync 0.7.2",
  "embassy-time",
  "embedded-graphics-core",
  "futures-lite",
  "log",
- "portable-atomic",
  "portable-atomic-util",
 ]
 
@@ -6547,7 +6533,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13b66accf52311f30a0db42147dadea9850cb48cd070028831ae5f5d4b856ab"
 dependencies = [
  "concurrent-queue",
- "critical-section",
  "parking",
  "pin-project-lite",
  "portable-atomic",

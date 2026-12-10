@@ -31,7 +31,7 @@ description: "了解 Agent 上下文如何组织，以及它在线上如何排�
 - **`messages`（尾部）**——Band 3 的结构化尾部，分为**保持分开的两段**，所以追加时永远不会克隆历史：
   - 持久化的对话 `history`（`ConversationSummary` +
     `RecentMessages/…`），归记忆所有。当前的用户输入是这条历史通道中当前的用户消息/打开的轮次，而不是一个重复的块；以及
-  - 临时的 **reminder**——每次请求的提示（例如 `ToolReminder`、软隐藏阶段说明，或者以末尾的 `<system-reminder>` 形式实现的、静态但放在最后的 `OutputContract`），它们**从不持久化**。
+  - 临时的 **reminder**——每次请求的提示（例如 `ToolReminder` 或软隐藏阶段说明），它们**从不持久化**。
 
 确定性规则（每个条目只有一个归处）：按作用域划分的稳定文本 -> 一个 `Block`
 （前缀）；真实的、持久化的对话/工具事件 -> 记忆 `history`（尾部）；
@@ -50,10 +50,9 @@ description: "了解 Agent 上下文如何组织，以及它在线上如何排�
 Context
 ├── Core        Soul · AgentInstruction · ToolPolicy · ToolReminder · SkillList
 ├── Mode        ModePolicy · ActiveMode
-├── Knowledge   GlobalMemory/SessionMemory/AgentMemory (push)
+├── Knowledge   GlobalMemory/AgentMemory (push)
 │               retrieved knowledge is tool-call output in History (pull)
-├── History     ConversationSummary · RecentMessages/Events/ToolResults/Errors/Approvals
-└── Output      OutputContract
+└── History     ConversationSummary · RecentMessages/Events/ToolResults/Errors/Approvals
 ```
 
 ## 模式模型（主要的扩展维度）
@@ -107,7 +106,7 @@ Context
 | ToolPolicy 文本 | Agent | Push | Immutable |
 | ToolReminder 阶段说明 | Agent | Push reminder | Volatile |
 | `soul.md` / `identity.md` / `user.md` | Global | Push | Durable-mutable |
-| `MEMORY.md`（每个层级一个） | Global/Session/Agent | Push | Durable-mutable |
+| `MEMORY.md`（每个层级一个） | Global/Agent | Push | Durable-mutable |
 | `ConversationSummary` | Conversation | Push | Durable-mutable |
 | 长期记忆召回、`RetrievedDocs` 查找 | 任意 | 通过工具 Pull | 工具结果为 Volatile |
 
@@ -149,16 +148,12 @@ Global ⊃ Session ⊃ Agent ⊃ Conversation ⊃ Turn
 - **ActiveMode**——*Mode，Agent*。只包含当前
   `normal` 或 `plan` 模式的易变 reminder。
 - **ReasoningEffort**——*Mode，Agent*。每个会话的编排指引，说明根 Agent 应以多直接或多审慎的方式处理当前轮次。
-- **GlobalMemory / SessionMemory / AgentMemory**——*Knowledge*。每个作用域的 `MEMORY.md`，整体 push。*扩展*：`team_memory` / `device_docs` / `hardware_specs`。
-- **SessionContext**——*Knowledge，Session*。会话范围共享的背景框架（如果有的话）。
+- **GlobalMemory / AgentMemory**——*Knowledge*。每个作用域的 `MEMORY.md`，整体 push。*扩展*：`team_memory` / `device_docs` / `hardware_specs`。
 - **通过工具检索的知识**——*Knowledge，pull*。长期记忆、
   `RetrievedDocs`、仓库/API 查找。没有对应的块类型；结果作为尾部中的工具结果消息落下。
 - **ConversationSummary**——*History，Conversation*。压缩后的对话。*扩展：*
   简短 / 详细 / 按主题。
 - **RecentContext / LiveState**——*History/Mode，Turn*。最近的原始消息/事件/结果；`LiveState` = 模式中易变的那一半。
-- **OutputContract**——*Output，Agent/模式*。对话：自然语言回答/风格。
-  工作：结构化 JSON（`actions`/`blockers`/`needs_approval`/`memory.updates`/
-  `next_step`）。*扩展*：按 Agent/模式的契约。
 
 ---
 
@@ -177,7 +172,7 @@ BAND 1 — STATIC INSTRUCTIONS   (immutable; the long shared prefix, never buste
   AgentInstruction · ToolPolicy · ModePolicy
 
 BAND 2 — DURABLE STATE         (slowly mutable; broad→narrow scope; an edit busts only Bands 2–3)
-  Soul · AssistantIdentity · UserProfile · GlobalMemory · SessionContext · SessionMemory · AgentMemory
+  Soul · AssistantIdentity · UserProfile · GlobalMemory · AgentMemory
   SkillList · ReasoningEffort · ConversationSummary
 
 BAND 3 — VOLATILE TAIL         (rebuilt each iteration; append-only between compactions)
@@ -185,14 +180,12 @@ BAND 3 — VOLATILE TAIL         (rebuilt each iteration; append-only between co
   ActiveMode                   (`normal` or `plan`, reminder tail)
   RecentContext + LiveState (RecentMessages/Events/ToolResults/Errors/Approvals;
       WorkingState/ApprovalState/Blockers; tool-retrieved knowledge is a ToolResult)
-  OutputContract               (static, but last by exception — see below)
 ```
 
 Band 3 在两次压缩之间只追加，所以每次迭代只在末尾增加 token，整个前缀保持缓存。通过工具检索的知识自然落在用户轮次旁边，因为它是最近历史中的一个工具结果。
 
 ## 例外
 
-- **`OutputContract`**——静态但放在最后：它不会被缓存（易变的尾部在它之前），但靠近末尾能提高指令遵循度，而且它很小。
 - **`ModeContext`**——按可变性拆分：策略 → Band 1，当前模式 → Band 3。
 - **时间 / 运行元数据**——易变；只放在 Band 3。
 
@@ -213,13 +206,11 @@ Global 和 Session 子组之后，这样一处变化可以复用它之上的所�
 | ToolReminder | Agent | Volatile reminder | 3 |
 | Soul / AssistantIdentity / UserProfile | Global | Durable-mutable | 2 |
 | GlobalMemory | Global | Durable-mutable | 2 |
-| SessionContext / SessionMemory | Session | Durable-mutable | 2 |
 | AgentMemory | Agent | Durable-mutable | 2 |
 | SkillList | Agent | Durable-mutable | 2 |
 | ReasoningEffort | Agent | Durable-mutable | 2 |
 | ConversationSummary | Conversation | Durable-mutable | 2 |
 | RecentContext / LiveState / ToolResults | Turn | Volatile | 3 |
-| OutputContract | Agent/mode | Static（放在最后，属于例外） | 3 |
 
 ## 扩展不变式
 
@@ -232,20 +223,6 @@ Global 和 Session 子组之后，这样一处变化可以复用它之上的所�
 1. **记忆写入节奏**——默认：在边界处通过工具写入（写入落在尾部；注入的副本在下一轮刷新 → 轮次内保持稳定）。每次迭代都更新的实时草稿区属于 Volatile，移到 Band 3。
 2. **`RetrievedDocs` 注入**——默认通过工具调用 *pull*，因此它是历史中的一个工具结果。对于不经过工具调用、由系统发起的预取，使用
    `Custom` 易变块或 reminder。不要添加 `PulledKnowledge` 类型。
-3. **`SessionContext`**——确认除了
-   `SessionMemory` 之外还存在什么会话范围的背景框架，否则删除它。
-
-## 旧版 C 映射与 Rust 集成待办
-
-`master` 没有这套 `BlockKind` 分类。它有三种上下文提供者类型（`SYSTEM_PROMPT`、`MESSAGES`、`TOOLS`），以及用户、助手、助手工具和工具结果消息的持久化记录。Rust 迁移应在把旧提供者映射为显式块的同时，保留这些行为边界：
-
-| 上下文 | `master` 上的旧行为 | Rust 现状 / 方向 |
-|---|---|---|
-| Soul / AssistantIdentity / UserProfile | `barracuda_agent_memory_profile_provider` 把可编辑的 profile 文件（`user.md`、`soul.md`、`identity.md`）推入 system prompt。 | 已实现为由 `ProfileStore` 和 `ProfileContextProvider` 支撑的一等全局块。 |
-| SessionContext | 除了来源消息通道/聊天等请求元数据之外，没有明确的旧版对应物。 | 产品决策。只有当会话获得稳定的共享背景框架时才实现；否则删除这个块类型。 |
-| SessionMemory | 没有会话作用域的持久 `MEMORY.md` 对应物。旧版的 Session History 是对话记录存储，而不是会话记忆。 | 按设计缺失。只有当我们需要不同于对话记录/摘要的、会话范围的持久笔记时才实现。 |
-| ModePolicy / ActiveMode | 根 Agent/子 Agent 的角色和模式提示由 Agent 管理器合并进 Agent 的 system prompt。 | 已实现为一个不可变的 `ModePolicy` system 块加一个易变的 `ActiveMode` reminder，因此切换模式不会使缓存的前缀失效。 |
-| OutputContract | 没有独立的旧版提供者。输出预期隐含在提示/工具中。 | 缺失。当靠近末尾很重要时，优先使用一个小的 reminder/尾部注入；只有稳定的按 Agent 或按模式的契约才使用块。 |
 
 ## 与 LLM 请求的关系
 

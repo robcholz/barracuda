@@ -49,7 +49,7 @@ Gateway 消息通道：它通过 BlueBubbles API 发送消息，并通过服务�
 （“消息通道如何接入”一节）。
 
 - `disabled`：不在 Gateway 中注册；不接收消息。
-- `send`：已注册，只发送。在模式出现之前存储的配置会以 `send` 加载。
+- `send`：已注册，只发送。
 - `send_receive`：已注册，并通过 webhook 接收。这是新消息通道的默认模式。
 
 离开 `send_receive` 会停止接收会话，然后从服务器删除 webhook，最多等待 10 秒。失败会被记录到日志，并保留记录，以便下次注册时删除过期的条目。门户状态来自 `IMessageGateway::channel_status`：“仅发送”、“收发中”、“连接中”、

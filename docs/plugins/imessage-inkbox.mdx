@@ -81,8 +81,7 @@ which the Gateway serves with `/api/gateway/inkbox` from one prefix route
 routes below it. The allowed accounts are loaded through
 `IMessageGateway::load_owners` (pairing codes from the Platform entropy the
 Gateway holds) only once the channel is configured, and the cursor by the first receive session. The `inkbox` channel is registered with the Gateway
-exactly while it is configured and its mode is `send` or `send_receive`. A
-configuration stored before modes existed loads as `send`. A device without an
+exactly while it is configured and its mode is `send` or `send_receive`. A device without an
 Inkbox channel starts in `send_receive`, and a signup on such a device sets
 `send_receive` before storing its result. The portal entry's `GET
 /portal/status` record maps the Gateway's `channel_status` of the channel ("Not set up",

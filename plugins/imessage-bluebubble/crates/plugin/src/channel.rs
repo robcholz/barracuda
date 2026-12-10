@@ -112,11 +112,7 @@ pub(crate) fn build_channel<Storage: PluginStorage>(
         .map(|bytes| decode_configuration(&bytes))
         .transpose()
         .map_err(PluginError::registration)?;
-    let mode = embassy_futures::block_on(gateway.load_mode(
-        &storage,
-        config.is_some(),
-        ChannelMode::legacy(),
-    ))?;
+    let mode = embassy_futures::block_on(gateway.load_mode(&storage))?;
     let book = embassy_futures::block_on(ReceiveBook::load(&storage))?;
     let provider = config.map(|config| Rc::new(BlueBubbles::new(gateway.http(), config.into())));
     let receive = Rc::new(gateway.webhook_receive_control());

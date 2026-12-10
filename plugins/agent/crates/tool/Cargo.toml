@@ -23,7 +23,6 @@ anyhow = { version = "1", optional = true }
 barracuda-agent-permission = { path = "../permission" }
 barracuda-agent-persistence = { path = "../persistence" }
 futures-core.workspace = true
-futures-util = { workspace = true, features = ["alloc"] }
 getset = "0.1.7"
 json-validator.workspace = true
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }

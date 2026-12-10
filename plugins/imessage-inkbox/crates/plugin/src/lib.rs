@@ -353,11 +353,7 @@ pub(crate) fn build_state<Storage: PluginStorage>(
     timing: Timing,
 ) -> PluginResult<Built<Storage>> {
     let config = embassy_futures::block_on(load_configuration(&storage))?;
-    let mode = embassy_futures::block_on(gateway.load_mode(
-        &storage,
-        config.is_some(),
-        ChannelMode::legacy(),
-    ))?;
+    let mode = embassy_futures::block_on(gateway.load_mode(&storage))?;
     let http = gateway.http();
     let connect: Connect = Box::new(move |config| {
         let sender: Rc<dyn MessageChannel> = Rc::new(Inkbox::new(http.clone(), config));
