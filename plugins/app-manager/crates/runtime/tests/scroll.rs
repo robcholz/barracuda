@@ -23,6 +23,7 @@ fn shown_at(count: i32, end: bool) -> Document {
         DocumentAssets {
             styles: STYLES,
             fonts: &[],
+            system_fonts: &[],
         },
         SIZE.0,
         SIZE.1,

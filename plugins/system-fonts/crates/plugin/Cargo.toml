@@ -7,8 +7,10 @@ license = "AGPL-3.0-only"
 
 [dependencies]
 barracuda-app-manager-plugin.workspace = true
+barracuda-bulk-memory.workspace = true
 barracuda-plugin.workspace = true
 barracuda-vfs.workspace = true
+embedded-io-async = "0.7"
 log.workspace = true
 
 [lints.rust]

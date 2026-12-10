@@ -4,6 +4,7 @@
 //! answers HTTP from a browser: `GET /` serves a viewer of the display panels
 //! that also touches the panel through a touch controller model.
 
+use barracuda_host_heap::HostOnly;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
@@ -240,13 +241,17 @@ pub fn start(hardware: VirtualHardware, address: SocketAddr) -> io::Result<Socke
     thread::Builder::new()
         .name(String::from("virtual-io-control"))
         .spawn(move || {
+            let _host = HostOnly::enter();
             for stream in listener.incoming() {
                 match stream {
                     Ok(stream) => {
                         let hardware = hardware.clone();
                         let spawned = thread::Builder::new()
                             .name(String::from("virtual-io-connection"))
-                            .spawn(move || serve_connection(&hardware, stream));
+                            .spawn(move || {
+                                let _host = HostOnly::enter();
+                                serve_connection(&hardware, stream);
+                            });
                         if let Err(error) = spawned {
                             log::warn!("virtual I/O control connection rejected: {error}");
                         }

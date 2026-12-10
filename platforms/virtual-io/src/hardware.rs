@@ -1,7 +1,9 @@
 //! Shared state of one set of virtual pins and I2C buses.
 
+use barracuda_host_heap::HostOnly;
 use std::{
     collections::{BTreeMap, VecDeque},
+    ops::{Deref, DerefMut},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -429,6 +431,26 @@ impl core::fmt::Debug for VirtualHardware {
     }
 }
 
+/// The locked model; what it allocates is host-only, not System heap.
+struct Locked<'a> {
+    hardware: MutexGuard<'a, Hardware>,
+    _host: HostOnly,
+}
+
+impl Deref for Locked<'_> {
+    type Target = Hardware;
+
+    fn deref(&self) -> &Hardware {
+        &self.hardware
+    }
+}
+
+impl DerefMut for Locked<'_> {
+    fn deref_mut(&mut self) -> &mut Hardware {
+        &mut self.hardware
+    }
+}
+
 impl VirtualHardware {
     /// Creates pins and I2C controllers with the given chip-native names.
     #[must_use]
@@ -668,8 +690,11 @@ impl VirtualHardware {
         &self.clock
     }
 
-    fn lock(&self) -> MutexGuard<'_, Hardware> {
-        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> Locked<'_> {
+        Locked {
+            hardware: self.shared.lock().unwrap_or_else(PoisonError::into_inner),
+            _host: HostOnly::enter(),
+        }
     }
 
     fn now_us(&self) -> u64 {

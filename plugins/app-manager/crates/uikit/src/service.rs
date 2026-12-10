@@ -5,13 +5,14 @@ use crate::gesture::Gesture;
 use crate::mailbox::{Event, Mailbox, Schema};
 use crate::view::{ViewCall, ViewChannel};
 use alloc::{
+    boxed::Box,
     collections::{BTreeMap, VecDeque},
     rc::Rc,
     string::String,
     vec::Vec,
 };
 use barracuda_ui_runtime::{
-    Document, DocumentAssets, DocumentError, Program, Value, format::FormatError,
+    Document, DocumentAssets, DocumentError, Program, SharedBytes, Value, format::FormatError,
 };
 use core::cell::{Cell, RefCell};
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
@@ -21,9 +22,6 @@ use portable_atomic_util::Arc;
 /// The viewport views are laid out in when the Board gives the Plugin no
 /// display.
 pub const DEFAULT_VIEWPORT: (f32, f32) = (360.0, 360.0);
-
-/// The byte of a baked font atlas that names its slot.
-const FONT_SLOT_BYTE: usize = 12;
 
 /// Gestures kept for the system UI before older ones are dropped.
 pub const MAX_GESTURES: usize = 8;
@@ -101,7 +99,7 @@ struct Placement {
 
 struct Inner {
     mailbox: Arc<Mailbox>,
-    documents: RefCell<BTreeMap<u32, Document>>,
+    documents: RefCell<BTreeMap<u32, Box<Document>>>,
     /// The values of suspended views, kept to rebuild their trees on resume.
     suspended: RefCell<BTreeMap<u32, Vec<Value>>>,
     next_id: Cell<u32>,
@@ -116,7 +114,7 @@ struct Inner {
     /// Whether the screen was asked to turn back on.
     wake: Cell<bool>,
     /// Atlases for the font slots a view ships none for.
-    system_fonts: RefCell<Vec<Vec<u8>>>,
+    system_fonts: RefCell<Vec<SharedBytes>>,
     /// Whether the system fonts are in place.
     ready: Cell<bool>,
     /// The view a finger drags.
@@ -125,23 +123,15 @@ struct Inner {
 
 impl Inner {
     fn document(&self, program: Program, assets: &UiAssets) -> Result<Document, UiError> {
-        // The view's own atlases first; the system fonts fill the other slots.
         let system = self.system_fonts.borrow();
-        let slot = |font: &[u8]| font.get(FONT_SLOT_BYTE).copied();
-        let mut fonts: Vec<&[u8]> = assets.fonts.iter().map(Vec::as_slice).collect();
-        let own: Vec<Option<u8>> = fonts.iter().map(|font| slot(font)).collect();
-        fonts.extend(
-            system
-                .iter()
-                .map(Vec::as_slice)
-                .filter(|font| !own.contains(&slot(font))),
-        );
+        let fonts: Vec<&[u8]> = assets.fonts.iter().map(Vec::as_slice).collect();
         let (width, height) = self.viewport;
         Document::new(
             program,
             DocumentAssets {
                 styles: &assets.styles,
                 fonts: &fonts,
+                system_fonts: &system,
             },
             width,
             height,
@@ -252,7 +242,7 @@ impl UiService {
     /// Creates a service whose views draw with `fonts` in the slots they
     /// ship no atlas for.
     #[must_use]
-    pub fn with_system_fonts(viewport: (f32, f32), fonts: Vec<Vec<u8>>) -> Self {
+    pub fn with_system_fonts(viewport: (f32, f32), fonts: Vec<SharedBytes>) -> Self {
         let service = Self::loading(viewport);
         service.set_system_fonts(fonts);
         service
@@ -283,7 +273,7 @@ impl UiService {
     }
 
     /// Installs the system fonts; views opened from now on draw with them.
-    pub(crate) fn set_system_fonts(&self, fonts: Vec<Vec<u8>>) {
+    pub(crate) fn set_system_fonts(&self, fonts: Vec<SharedBytes>) {
         *self.inner.system_fonts.borrow_mut() = fonts;
         self.inner.ready.set(true);
     }
@@ -331,7 +321,10 @@ impl UiService {
         let id = self.inner.next_id.get();
         self.inner.next_id.set(id.wrapping_add(1).max(1));
         self.inner.mailbox.insert(id, schema.slots.len());
-        self.inner.documents.borrow_mut().insert(id, document);
+        self.inner
+            .documents
+            .borrow_mut()
+            .insert(id, Box::new(document));
         Ok(UiSession {
             layer,
             channel: ViewChannel {
@@ -434,7 +427,11 @@ impl UiService {
         id: u32,
         f: impl FnOnce(&mut Document) -> R,
     ) -> Option<R> {
-        self.inner.documents.borrow_mut().get_mut(&id).map(f)
+        self.inner
+            .documents
+            .borrow_mut()
+            .get_mut(&id)
+            .map(|document| f(document))
     }
 
     /// A finger that started at (`x`, `y`) and is `dy` px further down set
@@ -598,7 +595,7 @@ impl UiSession {
         self.inner
             .documents
             .borrow_mut()
-            .insert(self.channel.id, document);
+            .insert(self.channel.id, Box::new(document));
         self.inner.pump();
         Ok(())
     }
@@ -643,7 +640,7 @@ impl UiSession {
             .documents
             .borrow()
             .get(&self.channel.id)
-            .map(Document::texts)
+            .map(|document| document.texts())
             .unwrap_or_default()
     }
 }

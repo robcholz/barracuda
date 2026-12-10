@@ -506,6 +506,7 @@ pub const fn runtime_i2c_controller(controller: VirtualI2cController) -> Virtual
 /// uses its bindings directly; one on an I2C bus then meets an empty bus
 /// and fails initialization like a missing chip.
 pub fn declare_peripheral(declaration: &PeripheralDeclaration) {
+    let _host = barracuda_host_heap::HostOnly::enter();
     let unix_seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());

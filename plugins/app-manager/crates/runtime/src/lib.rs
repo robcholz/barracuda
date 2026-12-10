@@ -20,6 +20,7 @@ mod value;
 mod view;
 
 pub use document::{Document, DocumentAssets, DocumentError, ViewEvent};
+pub use microts::pocketjs_core::text::SharedBytes;
 pub use microts::{NodeId, Ui, pocketjs_core};
 pub use program::{
     BinaryOp, Branch, Cast, Element, Expr, ForEach, Handler, Layout, MAX_NODES, Node, Program,

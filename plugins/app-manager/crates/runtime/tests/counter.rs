@@ -19,6 +19,7 @@ fn document() -> Document {
         DocumentAssets {
             styles: STYLES,
             fonts: &[],
+            system_fonts: &[],
         },
         360.0,
         360.0,

@@ -1,12 +1,14 @@
 //! Where the UI kit gets the system fonts.
 
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use barracuda_uikit::SharedBytes;
 use core::{cell::RefCell, future::Future, pin::Pin};
 
 /// Loads the system font atlases, each a baked `font-<slot>.bin` image.
 pub trait FontAtlases {
-    /// Reads every atlas; one that cannot be read is left out.
-    fn load(&self) -> Pin<Box<dyn Future<Output = Vec<Vec<u8>>> + '_>>;
+    /// Reads every atlas; one that cannot be read is left out. Every view
+    /// draws from these bytes in place, so they belong in bulk memory.
+    fn load(&self) -> Pin<Box<dyn Future<Output = Vec<SharedBytes>> + '_>>;
 }
 
 /// The system fonts' source: a Plugin that ships them, such as
@@ -26,7 +28,7 @@ impl SystemFonts {
     }
 
     /// The system font atlases, none when no Plugin ships them.
-    pub(crate) async fn load(&self) -> Vec<Vec<u8>> {
+    pub(crate) async fn load(&self) -> Vec<SharedBytes> {
         let source = self.source.borrow().clone();
         match source {
             Some(source) => source.load().await,

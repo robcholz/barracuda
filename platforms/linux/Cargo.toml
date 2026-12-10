@@ -7,6 +7,7 @@ description = "Linux Platform implementation for Barracuda"
 [dependencies]
 barracuda-board.workspace = true
 barracuda-bulk-memory.workspace = true
+barracuda-host-heap.workspace = true
 barracuda-platform.workspace = true
 barracuda-platform-virtual-io.workspace = true
 critical-section = { version = "1", features = ["std"] }
@@ -25,7 +26,6 @@ getrandom = "0.4"
 thiserror = "2"
 tokio = { version = "1.52.3", default-features = false, features = ["fs", "io-util", "rt-multi-thread"] }
 tun = { version = "0.7.13", features = ["async"] }
-cap = { version = "0.1", features = ["stats"] }
 allocator-api2 = { version = "0.3.1", features = ["std"] }
 
 [dev-dependencies]

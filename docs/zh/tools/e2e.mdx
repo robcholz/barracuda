@@ -143,7 +143,7 @@ result = "nack"
 ### 内存
 
 主机平台把普通（内部 RAM）堆与大容量内存分开计数，后者在设备上位于 PSRAM 中。随着峰值增长，它会记录 `ordinary heap high-water: N
-bytes`，每一行结果都会显示该场景的峰值。`[memory] heap_high_water_max` 会让峰值超出预算的场景失败。`run --heap-limit BYTES` 则直接限制堆本身，因此超出限制的分配会像设备内存耗尽那样中止 System。仅限主机的分配（I/O reactor、日志器和 TUN 驱动）也会被计入，因此主机上的数值是设备上数值的上限。
+bytes`，每一行结果都会显示该场景的峰值。`[memory] heap_high_water_max` 会让峰值超出预算的场景失败。`run --heap-limit BYTES` 则直接限制堆本身，因此超出限制的分配会像设备内存耗尽那样中止 System。虚拟硬件模型只存在于主机上，不计入其中。主机的 I/O reactor、日志器和 TUN 驱动仍会计入，因此主机上的数值是设备上数值的上限。
 
 ### scripted、recorded 和 none
 

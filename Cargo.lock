@@ -2017,6 +2017,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "barracuda-host-heap"
+version = "0.1.0"
+dependencies = [
+ "portable-atomic",
+]
+
+[[package]]
 name = "barracuda-http-plugin"
 version = "0.1.0"
 dependencies = [
@@ -2987,9 +2994,9 @@ dependencies = [
  "barracuda-board",
  "barracuda-board-config",
  "barracuda-bulk-memory",
+ "barracuda-host-heap",
  "barracuda-platform",
  "barracuda-platform-virtual-io",
- "cap",
  "critical-section",
  "embassy-embedded-hal 0.5.0",
  "embassy-executor",
@@ -3020,12 +3027,12 @@ dependencies = [
  "barracuda-board",
  "barracuda-board-config",
  "barracuda-bulk-memory",
+ "barracuda-host-heap",
  "barracuda-platform",
  "barracuda-platform-macos-network-gateway",
  "barracuda-platform-macos-network-gateway-protocol",
  "barracuda-platform-virtual-io",
  "barracuda-system-image",
- "cap",
  "critical-section",
  "embassy-embedded-hal 0.5.0",
  "embassy-executor",
@@ -3166,6 +3173,7 @@ name = "barracuda-platform-virtual-io"
 version = "0.1.0"
 dependencies = [
  "barracuda-board-hal",
+ "barracuda-host-heap",
  "critical-section",
  "embassy-futures",
  "embassy-time",
@@ -3740,8 +3748,10 @@ name = "barracuda-system-fonts-plugin"
 version = "0.1.0"
 dependencies = [
  "barracuda-app-manager-plugin",
+ "barracuda-bulk-memory",
  "barracuda-plugin",
  "barracuda-vfs",
+ "embedded-io-async 0.7.0",
  "log",
 ]
 
@@ -4567,12 +4577,6 @@ checksum = "bb1307f12aa967b5a58416e87b3653360e0fd614a016b6e970db08fecbb1b80d"
 dependencies = [
  "serde_core",
 ]
-
-[[package]]
-name = "cap"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f125eb85b84a24c36b02ed1d22c9dd8632f53b3cde6e4d23512f94021030003"
 
 [[package]]
 name = "cargo-platform"
