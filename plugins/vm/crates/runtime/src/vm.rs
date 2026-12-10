@@ -19,6 +19,10 @@ use crate::{VmMemoryPoolError, VmRuntime, VmRuntimeStartError};
 
 /// Default instruction interval between cooperative executor yields.
 pub const DEFAULT_INSTRUCTION_HOOK_INTERVAL: u32 = 10_000;
+/// Default number of Lua instructions one execution may run.
+pub const DEFAULT_INSTRUCTION_BUDGET: u64 = 10_000_000;
+/// Default wall-clock deadline of one execution, in milliseconds.
+pub const DEFAULT_DEADLINE_MILLIS: u64 = 120_000;
 
 /// Lua execution limits independent of any transport framing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, CopyGetters)]
@@ -26,21 +30,39 @@ pub struct VmLimits {
     /// Lua instruction count between cooperative executor yields.
     #[getset(get_copy = "pub")]
     instruction_hook_interval: u32,
+    /// Lua instructions one execution may run, counted at yield boundaries.
+    #[getset(get_copy = "pub")]
+    instruction_budget: u64,
+    /// Wall-clock milliseconds one execution may run, not counting time it
+    /// waits for caller input.
+    #[getset(get_copy = "pub")]
+    deadline_millis: u64,
 }
 
 impl VmLimits {
-    /// Creates limits with an explicit cooperative-yield interval.
+    /// Creates limits with an explicit cooperative-yield interval,
+    /// instruction budget, and wall-clock deadline.
     #[must_use]
-    pub const fn new(instruction_hook_interval: u32) -> Self {
+    pub const fn new(
+        instruction_hook_interval: u32,
+        instruction_budget: u64,
+        deadline_millis: u64,
+    ) -> Self {
         Self {
             instruction_hook_interval,
+            instruction_budget,
+            deadline_millis,
         }
     }
 }
 
 impl Default for VmLimits {
     fn default() -> Self {
-        Self::new(DEFAULT_INSTRUCTION_HOOK_INTERVAL)
+        Self::new(
+            DEFAULT_INSTRUCTION_HOOK_INTERVAL,
+            DEFAULT_INSTRUCTION_BUDGET,
+            DEFAULT_DEADLINE_MILLIS,
+        )
     }
 }
 
@@ -80,6 +102,10 @@ pub enum VmExecutionError {
     UnexpectedYield,
     /// The fixed Lua heap was exhausted.
     LuaMemory,
+    /// The execution ran more Lua instructions than its budget.
+    InstructionLimit,
+    /// The execution ran past its wall-clock deadline.
+    Timeout,
 }
 
 /// Complete result of one accepted Lua execution.
@@ -340,6 +366,13 @@ impl Vm {
             builtin_packages: BuiltinPackages::new(seeds),
             package_registry,
         })
+    }
+
+    /// Replaces the limits applied to executions started afterwards.
+    #[must_use]
+    pub const fn with_limits(mut self, limits: VmLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// Installs the task spawner after Plugin registration completes.

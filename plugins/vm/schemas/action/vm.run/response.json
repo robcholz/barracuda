@@ -38,7 +38,9 @@
             "lua_load",
             "lua_runtime",
             "unexpected_yield",
-            "lua_memory"
+            "lua_memory",
+            "instruction_limit",
+            "timeout"
           ]
         },
         "diagnostic": { "type": "string" }

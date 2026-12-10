@@ -1,5 +1,7 @@
+use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::cell::Cell;
 use core::future::Future as _;
 use core::task::Poll;
 
@@ -10,6 +12,7 @@ use barracuda_vm_builtin_packages::{
     io::{Input as LuaInput, Output as LuaOutput},
 };
 use barracuda_vm_package_api::{LuaPackageRegistry, LuaPackageScope};
+use embassy_time::{Duration, Instant, Timer};
 
 use crate::memory::VmMemoryLease;
 use crate::runtime::{RunControl, VM_YIELD_DELAY_MILLIS, VmYieldSignal};
@@ -157,12 +160,20 @@ async fn drive_execution(
         .package_registry
         .install_scoped(&mut lua, &setup.package_scope)
         .map_err(|error| ExecutionError::new(VmExecutionError::VmConfigure, error.message()))?;
-    lua.set_instruction_hook(setup.limits.instruction_hook_interval(), {
+    let interval = setup.limits.instruction_hook_interval();
+    let instructions = Rc::new(Cell::new(0_u64));
+    lua.set_instruction_hook(interval, {
         let yield_signal = setup.yield_signal.clone();
-        move || yield_signal.mark()
+        let instructions = Rc::clone(&instructions);
+        move || {
+            instructions.set(instructions.get().saturating_add(u64::from(interval)));
+            yield_signal.mark();
+        }
     })
     .map_err(|error| ExecutionError::new(VmExecutionError::VmConfigure, error.message()))?;
 
+    let mut deadline =
+        Instant::now().saturating_add(Duration::from_millis(setup.limits.deadline_millis()));
     let mut execution = lua.run(&setup.source);
     loop {
         match next_execution_event(
@@ -171,6 +182,7 @@ async fn drive_execution(
             &mut execution,
             &setup.yield_signal,
             setup.control,
+            deadline,
         )
         .await
         {
@@ -182,7 +194,10 @@ async fn drive_execution(
                 setup.progress.send(VmRunProgress::InputRequired {
                     run_id: setup.control.run_id(),
                 });
-                match setup.control.next_input().await {
+                let waiting = Instant::now();
+                let input = setup.control.next_input().await;
+                deadline = deadline.saturating_add(waiting.elapsed());
+                match input {
                     Some(input) => lua_input.send(input.as_str()).await.map_err(|error| {
                         ExecutionError::new(VmExecutionError::LuaRuntime, error.message())
                     })?,
@@ -199,7 +214,19 @@ async fn drive_execution(
                 return result.map_err(|error| execution_error(&error));
             }
             ExecutionEvent::Yielded => {
-                embassy_time::Timer::after_millis(VM_YIELD_DELAY_MILLIS).await;
+                if instructions.get() > setup.limits.instruction_budget() {
+                    return Err(ExecutionError::new(
+                        VmExecutionError::InstructionLimit,
+                        "Lua instruction budget exceeded",
+                    ));
+                }
+                Timer::after_millis(VM_YIELD_DELAY_MILLIS).await;
+            }
+            ExecutionEvent::TimedOut => {
+                return Err(ExecutionError::new(
+                    VmExecutionError::Timeout,
+                    "Lua execution deadline exceeded",
+                ));
             }
             ExecutionEvent::Cancelled => return Ok(()),
         }
@@ -243,6 +270,7 @@ enum ExecutionEvent {
     InputRequired(bool),
     Complete(barracuda_lua::Result<()>),
     Yielded,
+    TimedOut,
     Cancelled,
 }
 
@@ -252,13 +280,20 @@ async fn next_execution_event(
     execution: &mut LuaExecution,
     yield_signal: &VmYieldSignal,
     control: &RunControl,
+    deadline: Instant,
 ) -> ExecutionEvent {
+    let mut timeout = core::pin::pin!(Timer::at(deadline));
     let mut next_output = core::pin::pin!(output.next());
     let mut next_input_request = core::pin::pin!(input.next_request());
     core::future::poll_fn(|context| {
         if control.is_cancelled() {
             return Poll::Ready(ExecutionEvent::Cancelled);
         }
+        // A fresh Timer is never ready on its first poll; it only wakes us.
+        if Instant::now() >= deadline {
+            return Poll::Ready(ExecutionEvent::TimedOut);
+        }
+        let _wakes_at_deadline = timeout.as_mut().poll(context);
         if let Poll::Ready(message) = next_output.as_mut().poll(context) {
             return Poll::Ready(ExecutionEvent::Output(message));
         }

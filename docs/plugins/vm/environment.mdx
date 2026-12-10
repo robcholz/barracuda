@@ -262,14 +262,16 @@ independent of the Lua heap.
 `vm.cancel` is observed by a blocked input immediately or by CPU-bound Lua at
 an instruction-hook boundary or after the current 100 ms task delay.
 
-## Resource limits not yet implemented
+## Execution limits
 
-The current environment is a capability sandbox with a bounded Lua heap. It
-does not currently enforce:
+Each execution may run at most 10,000,000 Lua instructions and 120 seconds of
+wall-clock time. Instructions are counted at instruction-hook boundaries, every
+10,000 instructions, so a script overruns its budget by less than one interval.
+Time an execution spends waiting for caller input does not count against the
+deadline; time in native calls such as HTTP and in cooperative yield delays
+does. A script over its budget completes with `outcome: "error"` and
+`error: "instruction_limit"`; one past its deadline completes with
+`error: "timeout"`. CPU-bound Lua pauses 100 ms every 10,000 instructions, so
+the instruction budget alone takes at least 100 seconds to use up.
 
-- an instruction or CPU-time budget;
-- a wall-clock deadline;
-
-Instruction yielding is scheduling, not a hard budget: a looping script is
-periodically suspended and resumed but is not automatically terminated. The
-VM still has no total-instruction ceiling, CPU quota, or wall-clock timeout.
+The VM has no separate CPU quota.
