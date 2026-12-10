@@ -282,7 +282,7 @@ application acquires its digital function at runtime.
 ## ESP flash layout
 
 An ESP Board's `partitions.csv` keeps `nvs`, `otadata`, and `phy_init` below
-`0x20000`, its app slots from `0x20000`, and then `kv_database`, `system`, and
+`0x20000`, its app slots from `0x20000`, and then `kv_database`, `data`, and
 `resources`. How many app slots it has depends on its flash:
 
 | Flash | App slots | Size of each |

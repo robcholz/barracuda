@@ -37,10 +37,10 @@ fn native_csv_supplies_the_complete_partition_table() {
         .get("kv_database")
         .expect("KV database region");
     assert_eq!(database.offset(), last_slot.offset() + last_slot.size());
-    let system = BOARD_ESP32C3_PARTITION_TABLE
-        .get("system")
-        .expect("System region");
-    assert_eq!(system.offset(), database.offset() + database.size());
+    let data = BOARD_ESP32C3_PARTITION_TABLE
+        .get("data")
+        .expect("data region");
+    assert_eq!(data.offset(), database.offset() + database.size());
 
     let resources = BOARD_ESP32C3_PARTITION_TABLE
         .get("resources")
